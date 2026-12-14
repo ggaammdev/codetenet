@@ -1,4 +1,4 @@
-"""Data classes: Rule, ChangedFile, Change, Finding."""
+"""Data classes: Rule, ChangedFile, Change, Finding, BatchPart, Batch."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,3 +95,57 @@ class Finding:
     line: int
     quote: str
     explanation: str | None = None
+
+
+@dataclass(frozen=True)
+class BatchPart:
+    """A changed file, or a part of it, and the AI rules to check it against.
+
+    ``shown`` holds the sorted, inclusive ranges of 1-based line numbers the
+    batch shows: the whole file, or its changed parts with context. ``whole``
+    says which. ``line_count`` is the file's number of lines.
+    """
+
+    file: ChangedFile
+    shown: tuple[tuple[int, int], ...]
+    whole: bool
+    line_count: int
+    rules: tuple[Rule, ...]
+
+    @property
+    def code_lines(self) -> int:
+        """The number of code lines the batch shows of this file."""
+        return sum(last - first + 1 for first, last in self.shown)
+
+
+@dataclass(frozen=True)
+class Batch:
+    """A group of changed files and AI rules for one AI answer.
+
+    ``number`` counts from 1 and names the files: ``batch-001.md`` is answered
+    in ``findings-001.json``.
+    """
+
+    number: int
+    parts: tuple[BatchPart, ...]
+
+    @property
+    def batch_file(self) -> str:
+        """The name of the batch file."""
+        return f"batch-{self.number:03d}.md"
+
+    @property
+    def findings_file(self) -> str:
+        """The name of the answer file the AI writes."""
+        return f"findings-{self.number:03d}.json"
+
+    @property
+    def rules(self) -> tuple[Rule, ...]:
+        """Every rule of the batch's parts, once each, sorted by ID."""
+        unique = {rule.id: rule for part in self.parts for rule in part.rules}
+        return tuple(unique[rule_id] for rule_id in sorted(unique))
+
+    @property
+    def code_lines(self) -> int:
+        """The number of code lines the batch shows."""
+        return sum(part.code_lines for part in self.parts)

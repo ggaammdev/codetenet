@@ -8,6 +8,7 @@ from pathlib import Path
 
 from codetenet import __version__
 from codetenet.change.files import find_change
+from codetenet.checking.prepare import prepare_run, summary_json, summary_text
 from codetenet.checking.regex_check import regex_report
 from codetenet.checking.report import report_json, report_text
 from codetenet.errors import CodeTenetError
@@ -206,7 +207,21 @@ def _check(args: argparse.Namespace) -> int:
     return EXIT_VIOLATIONS if report.has_must else EXIT_OK
 
 
-def _add_check_options(parser: argparse.ArgumentParser) -> None:
+def _prepare(args: argparse.Namespace) -> int:
+    loaded = _load_check(args)
+    if loaded is None:
+        print(NO_RULES_MESSAGE)
+        return EXIT_OK
+    change, _rules, selection = loaded
+    run = prepare_run(change, selection)
+    if args.json:
+        print(json.dumps(summary_json(run), indent=2))
+    else:
+        print("\n".join(summary_text(run)))
+    return EXIT_OK
+
+
+def _add_change_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--base",
         metavar="REF",
@@ -225,6 +240,10 @@ def _add_check_options(parser: argparse.ArgumentParser) -> None:
         help="The rules folder. Default: .codetenet/rules/ found from here.",
     )
     parser.add_argument("--json", action="store_true", help="Print JSON.")
+
+
+def _add_check_options(parser: argparse.ArgumentParser) -> None:
+    _add_change_options(parser)
     parser.add_argument(
         "--explain",
         action="store_true",
@@ -270,7 +289,11 @@ def build_parser() -> argparse.ArgumentParser:
     check = _add_command(commands, "check", "Check the change with regex rules only.")
     check.set_defaults(func=_check)
     _add_check_options(check)
-    _add_command(commands, "prepare", "Run regex rules and write AI batches.")
+    prepare = _add_command(
+        commands, "prepare", "Run regex rules and write AI batches to a run folder."
+    )
+    prepare.set_defaults(func=_prepare)
+    _add_change_options(prepare)
     _add_command(commands, "verify", "Verify AI findings and print the report.")
     _add_command(commands, "survey", "Summarise the repository for rule proposals.")
     return parser
