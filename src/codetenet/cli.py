@@ -10,7 +10,8 @@ from codetenet import __version__
 from codetenet.change.files import find_change
 from codetenet.checking.prepare import prepare_run, summary_json, summary_text
 from codetenet.checking.regex_check import regex_report
-from codetenet.checking.report import report_json, report_text
+from codetenet.checking.report import Report, report_json, report_text
+from codetenet.checking.verify import verify_run
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, Rule
 from codetenet.rules.lint import lint_rules
@@ -197,14 +198,19 @@ def _check(args: argparse.Namespace) -> int:
             print("\n".join(_explain_lines(change, rules, selection)))
         return EXIT_OK
     report = regex_report(change, selection)
-    if args.json:
-        print(json.dumps(report_json(report), indent=2))
-    else:
-        print("\n".join(report_text(report)))
+    _print_report(report, args.json)
+    if not args.json:
         note = _ai_rules_note(selection)
         if note:
             print(note)
     return EXIT_VIOLATIONS if report.has_must else EXIT_OK
+
+
+def _print_report(report: Report, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report_json(report), indent=2))
+    else:
+        print("\n".join(report_text(report)))
 
 
 def _prepare(args: argparse.Namespace) -> int:
@@ -219,6 +225,12 @@ def _prepare(args: argparse.Namespace) -> int:
     else:
         print("\n".join(summary_text(run)))
     return EXIT_OK
+
+
+def _verify(args: argparse.Namespace) -> int:
+    report = verify_run(Path(args.run_dir))
+    _print_report(report, args.json)
+    return EXIT_VIOLATIONS if report.has_must else EXIT_OK
 
 
 def _add_change_options(parser: argparse.ArgumentParser) -> None:
@@ -294,7 +306,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prepare.set_defaults(func=_prepare)
     _add_change_options(prepare)
-    _add_command(commands, "verify", "Verify AI findings and print the report.")
+    verify = _add_command(
+        commands, "verify", "Verify AI findings and print the final report."
+    )
+    verify.set_defaults(func=_verify)
+    verify.add_argument(
+        "--run-dir",
+        metavar="DIR",
+        required=True,
+        help="The run folder codetenet prepare printed.",
+    )
+    verify.add_argument("--json", action="store_true", help="Print JSON.")
     _add_command(commands, "survey", "Summarise the repository for rule proposals.")
     return parser
 
