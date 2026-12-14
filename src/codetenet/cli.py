@@ -1,17 +1,92 @@
 """Command line: argument parsing, printing and exit codes."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from codetenet import __version__
+from codetenet.errors import CodeTenetError
+from codetenet.model import Rule
+from codetenet.rules.lint import lint_rules
+from codetenet.rules.loader import find_rules_dir, load_rules, rule_files
 
+EXIT_OK = 0
 EXIT_USAGE = 2
 
 
 def _not_implemented(args: argparse.Namespace) -> int:
     print(f"codetenet {args.command_name}: not implemented yet", file=sys.stderr)
     return EXIT_USAGE
+
+
+def _rules_dir(args: argparse.Namespace) -> Path:
+    if args.rules_dir is not None:
+        return Path(args.rules_dir)
+    return find_rules_dir(Path.cwd())
+
+
+def _rules_lint(args: argparse.Namespace) -> int:
+    rules_dir = _rules_dir(args)
+    problems = lint_rules(rules_dir)
+    for problem in problems:
+        print(f"{problem.file}: {problem.reason}")
+    if problems:
+        print(f"{len(problems)} problem(s) found.", file=sys.stderr)
+        return EXIT_USAGE
+    print(f"{len(rule_files(rules_dir))} rules, no problems.")
+    return EXIT_OK
+
+
+def _scope_text(rule: Rule) -> str:
+    parts = [
+        f"{name}: {', '.join(values)}"
+        for name, values in (
+            ("languages", rule.languages),
+            ("paths", rule.paths),
+            ("exclude", rule.exclude),
+        )
+        if values
+    ]
+    return "; ".join(parts) or "everywhere"
+
+
+def _rule_summary(rule: Rule) -> dict[str, object]:
+    return {
+        "id": rule.id,
+        "title": rule.title,
+        "severity": rule.severity,
+        "kind": rule.kind,
+        "languages": list(rule.languages),
+        "paths": list(rule.paths),
+        "exclude": list(rule.exclude),
+    }
+
+
+def _rules_table(rules: list[Rule]) -> list[str]:
+    rows = [("ID", "TITLE", "SEVERITY", "KIND", "SCOPE")]
+    rows += [
+        (rule.id, rule.title, rule.severity, rule.kind, _scope_text(rule))
+        for rule in rules
+    ]
+    widths = [max(len(row[column]) for row in rows) for column in range(4)]
+    return [
+        "  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[4]])
+        for row in rows
+    ]
+
+
+def _rules_list(args: argparse.Namespace) -> int:
+    rules_dir = _rules_dir(args)
+    rules = load_rules(rules_dir)
+    if args.json:
+        print(json.dumps([_rule_summary(rule) for rule in rules], indent=2))
+    elif not rules:
+        print(f"No rules in {rules_dir}.")
+    else:
+        print("\n".join(_rules_table(rules)))
+    return EXIT_OK
 
 
 def _add_command(
@@ -36,8 +111,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     rules = commands.add_parser("rules", help="Work with rule files.")
     rules_commands = rules.add_subparsers(title="rules commands", metavar="COMMAND")
-    _add_command(rules_commands, "lint", "Validate rule files.", "rules lint")
-    _add_command(rules_commands, "list", "List the rules.", "rules list")
+    lint = _add_command(rules_commands, "lint", "Validate rule files.", "rules lint")
+    lint.set_defaults(func=_rules_lint)
+    list_ = _add_command(rules_commands, "list", "List the rules.", "rules list")
+    list_.set_defaults(func=_rules_list)
+    list_.add_argument("--json", action="store_true", help="Print JSON.")
+    for parser_ in (lint, list_):
+        parser_.add_argument(
+            "--rules-dir",
+            metavar="DIR",
+            help="The rules folder. Default: .codetenet/rules/ found from here.",
+        )
     _add_command(rules_commands, "accept", "Accept proposed rules.", "rules accept")
 
     _add_command(commands, "check", "Check the change with regex rules only.")
@@ -55,7 +139,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if func is None:
         parser.print_help(sys.stderr)
         return EXIT_USAGE
-    return func(args)
+    try:
+        return func(args)
+    except CodeTenetError as error:
+        print(f"codetenet: {error}", file=sys.stderr)
+        return EXIT_USAGE
 
 
 def run() -> None:

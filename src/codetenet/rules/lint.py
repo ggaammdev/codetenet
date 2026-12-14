@@ -1,1 +1,95 @@
-"""Validate rule files."""
+"""Validate rule files.
+
+``lint_rules`` collects every problem in a rules folder instead of stopping at
+the first: what the loader validates, whether a regex compiles and matches its
+own examples, duplicate IDs and unknown language IDs.
+"""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from codetenet.errors import CodeTenetError
+from codetenet.model import LANGUAGE_EXTENSIONS, Rule
+from codetenet.rules.loader import load_rule_file, rule_files
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One problem in a rule file."""
+
+    file: str
+    """The file's path relative to the rules folder, with forward slashes."""
+    reason: str
+    """What is wrong and what to do about it."""
+
+
+def lint_rules(rules_dir: Path) -> list[Problem]:
+    """Return every problem in the rule files under ``rules_dir``.
+
+    Raises ``CodeTenetError`` only when the folder itself doesn't exist.
+    """
+    problems: list[Problem] = []
+    seen_ids: dict[str, str] = {}
+    for path in rule_files(rules_dir):
+        where = path.relative_to(rules_dir).as_posix()
+        try:
+            rule = load_rule_file(path, rules_dir)
+        except CodeTenetError as error:
+            reason = str(error).removeprefix(f"{where}: ")
+            problems.append(Problem(where, reason))
+            continue
+        reasons = _duplicate_id(rule, where, seen_ids)
+        reasons += _unknown_languages(rule)
+        reasons += _pattern_problems(rule)
+        problems.extend(Problem(where, reason) for reason in reasons)
+    return problems
+
+
+def _duplicate_id(rule: Rule, where: str, seen_ids: dict[str, str]) -> list[str]:
+    first = seen_ids.setdefault(rule.id, where)
+    if first == where:
+        return []
+    return [
+        f"the id '{rule.id}' is already used by {first}. Give each rule its own id."
+    ]
+
+
+def _unknown_languages(rule: Rule) -> list[str]:
+    known = ", ".join(LANGUAGE_EXTENSIONS)
+    return [
+        f"unknown language '{language}'. Use one of: {known}."
+        for language in rule.languages
+        if language not in LANGUAGE_EXTENSIONS
+    ]
+
+
+def _pattern_problems(rule: Rule) -> list[str]:
+    if rule.pattern is None:
+        return []
+    try:
+        regex = re.compile(rule.pattern)
+    except re.error as error:
+        return [f"the pattern '{rule.pattern}' is not a valid regex: {error}."]
+    reasons = [
+        f"the pattern '{rule.pattern}' matches no line of Don't example {number}. "
+        "Fix the pattern or the example."
+        for number, example in enumerate(rule.dont_examples, start=1)
+        if _matching_line(regex, example) is None
+    ]
+    for number, example in enumerate(rule.do_examples, start=1):
+        line = _matching_line(regex, example)
+        if line is not None:
+            reasons.append(
+                f"the pattern '{rule.pattern}' matches Do example {number} "
+                f"on the line '{line.strip()}'. Fix the pattern or the example."
+            )
+    return reasons
+
+
+def _matching_line(regex: re.Pattern[str], example: str) -> str | None:
+    """Return the first line of ``example`` the regex finds a match in."""
+    for line in example.splitlines():
+        if regex.search(line):
+            return line
+    return None
