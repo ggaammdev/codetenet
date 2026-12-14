@@ -98,6 +98,10 @@ The checked code is read as text, never compiled or run. Supported languages: Py
 - [Contributing](https://github.com/ggaammdev/codetenet/blob/main/CONTRIBUTING.md): reporting bugs and wrong findings, suggesting features, pull requests.
 - [Security](https://github.com/ggaammdev/codetenet/blob/main/SECURITY.md): reporting a vulnerability privately.
 
+## Roadmap
+
+The planned work is tracked in the [issues labelled `roadmap`](https://github.com/ggaammdev/codetenet/issues?q=label%3Aroadmap). Comments on those issues are welcome, whether you would use a feature or have a case it should cover.
+
 ## License
 
 Apache License 2.0. See [LICENSE](https://github.com/ggaammdev/codetenet/blob/main/LICENSE).
