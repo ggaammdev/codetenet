@@ -396,5 +396,43 @@
       "file": "services/billing-java/src/main/java/com/shop/billing/service/InvoiceService.java",
       "line": 52
     }
+  ],
+  "hard_traps": [
+    {
+      "file": "services/orders-py/app/log_filters.py",
+      "line": 17,
+      "looks_like": "naming/boolean-prefix",
+      "note": "returns a boolean, but filter() is the method name logging.Filter fixes"
+    },
+    {
+      "file": "services/orders-py/app/services/receipts.py",
+      "line": 12,
+      "looks_like": "money/integer-cents",
+      "note": "cents divided by 100 only to format text for display"
+    },
+    {
+      "file": "services/web-ts/src/routes/miniCart.ts",
+      "line": 22,
+      "looks_like": "errors/no-swallowed-errors",
+      "note": ".catch(next) passes the error to Express's error handler"
+    },
+    {
+      "file": "services/web-ts/src/events/checkoutCompleted.ts",
+      "line": 17,
+      "looks_like": "config/no-hardcoded-urls",
+      "note": "the JSON Schema dialect URI is an identifier, not the address of a service"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/BillingAddressService.java",
+      "line": 27,
+      "looks_like": "logging/no-personal-data",
+      "note": "logs the internal ID of the billing address, not the address"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/LedgerBookingService.java",
+      "line": 30,
+      "looks_like": "errors/no-swallowed-errors",
+      "note": "returns an explicit failure result that carries the exception"
+    }
   ]
 }

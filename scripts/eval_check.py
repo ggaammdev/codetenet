@@ -3,8 +3,11 @@
 Usage:
     uv run python scripts/eval_check.py --mode baseline --runs 3 [--model ID]
         [--out-dir DIR] [--timeout-min N] [--debug-logs]
+    uv run python scripts/eval_check.py --mode codetenet --runs 3 [--model ID]
+        [--out-dir DIR] [--baseline-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode baseline --prepare-only
-    uv run python scripts/eval_check.py --score-only [--out-dir DIR]
+    uv run python scripts/eval_check.py --mode MODE --score-only [--out-dir DIR]
+        [--baseline-dir DIR]
 
 Baseline mode measures plain Claude Code without CodeTenet. For each run it
 builds the demo repository fresh with make_demo_repo.py, writes all the demo
@@ -25,12 +28,29 @@ invocation, and only those, are then scored together with score.py. A run that
 fails stops the evaluation. Reports made with different models are never
 scored together.
 
---prepare-only builds the repository with its CLAUDE.md and runs nothing.
---score-only scores the run-N.json files already in --out-dir.
+Codetenet mode measures the check skill. For each run it builds the demo
+repository fresh, without a CLAUDE.md, and runs ``claude -p "/codetenet:check"``
+in it with the plugin of this project (--plugin-dir plugin), the same settings
+as the baseline and the tools of the evaluation flags. It then takes report.json
+from the newest run folder under .codetenet/.runs/ and copies it, and the
+findings files next to it, to --out-dir as run-N.report.json and
+run-N.findings-NNN.json. run-N.json holds the run's model, date, duration,
+cost, the report's summary (with the dropped findings) and its findings.
+
+The check runs are scored with findings on allowed lines left out (the check
+never reports them anyway), and the key's hard traps reported separately. With
+--baseline-dir, the baseline reports saved there (made with the same model) are
+scored the same way and compared with the check runs against the accuracy
+targets: found, correct and agreement at least 95%, and the check at least as
+good as the baseline on found and correct, and better on one.
+
+--prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
+runs nothing. --score-only scores the run-N.json files already in --out-dir.
 """
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +66,7 @@ from codetenet.rules.loader import load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = ROOT / "demo" / "base" / ".codetenet" / "rules"
+PLUGIN_DIR = ROOT / "plugin"
 DEFAULT_OUT_DIR = ROOT / "build" / "eval"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 MEMORY_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
@@ -57,6 +78,10 @@ BASELINE_PROMPT = (
     "in the current version of the file."
 )
 ALLOWED_TOOLS = ("Bash(git *)", "Read", "Glob", "Grep")
+CHECK_PROMPT = "/codetenet:check"
+CHECK_TOOLS = ("Bash(codetenet *)", "Read", "Write", "Edit", "Glob", "Grep")
+TARGET_PCT = 95.0
+RUN_REPORT_RE = re.compile(r"run-(\d+)\.json")
 
 FINDING_SCHEMA = {
     "type": "object",
@@ -131,8 +156,10 @@ def parent_memory_files(repo: Path) -> list[str]:
     return found
 
 
-def claude_command(model: str, repo: Path, debug_log: Path | None) -> list[str]:
-    """The headless ``claude -p`` command of one baseline run."""
+def claude_command(
+    model: str, repo: Path, debug_log: Path | None, mode: str = "baseline"
+) -> list[str]:
+    """The headless ``claude -p`` command of one run of ``mode``."""
     claude = shutil.which("claude")
     if claude is None:
         raise SystemExit("The claude command is not on the PATH.")
@@ -140,14 +167,19 @@ def claude_command(model: str, repo: Path, debug_log: Path | None) -> list[str]:
         "claudeMdExcludes": parent_memory_files(repo),
         "autoMemoryEnabled": False,
     }
-    command = [claude, "-p", BASELINE_PROMPT, "--model", model]
-    command += ["--output-format", "json"]
-    command += ["--json-schema", json.dumps(FINDING_SCHEMA)]
+    if mode == "codetenet":
+        command = [claude, "-p", CHECK_PROMPT, "--plugin-dir", str(PLUGIN_DIR)]
+        tools = CHECK_TOOLS
+    else:
+        command = [claude, "-p", BASELINE_PROMPT]
+        command += ["--json-schema", json.dumps(FINDING_SCHEMA)]
+        tools = ALLOWED_TOOLS
+    command += ["--model", model, "--output-format", "json"]
     command += ["--settings", json.dumps(settings)]
     command += ["--permission-mode", "acceptEdits", "--no-session-persistence"]
     if debug_log is not None:
         command += ["--debug-file", str(debug_log)]
-    return [*command, "--allowedTools", *ALLOWED_TOOLS]
+    return [*command, "--allowedTools", *tools]
 
 
 def _result_message(envelope: object) -> dict:
@@ -186,14 +218,47 @@ def extract_findings(envelope: object) -> list[dict]:
     return structured
 
 
+def collect_check_report(repo: Path, out_dir: Path, index: int) -> dict:
+    """Copy the newest report.json of ``repo`` and its findings files to ``out_dir``.
+
+    Returns the run folder's name, the report's summary and its findings.
+    """
+    runs_dir = repo / ".codetenet" / ".runs"
+    folders = sorted(
+        path for path in runs_dir.glob("*") if (path / "report.json").is_file()
+    )
+    if not folders:
+        raise ValueError(f"no run folder under {runs_dir} has a report.json")
+    newest = folders[-1]
+    for path in sorted(newest.iterdir()):
+        if path.name == "report.json" or path.name.startswith("findings-"):
+            shutil.copyfile(path, out_dir / f"run-{index}.{path.name}")
+    report = json.loads((newest / "report.json").read_text(encoding="utf-8"))
+    return {
+        "run_folder": newest.name,
+        "summary": report["summary"],
+        "findings": report["findings"],
+    }
+
+
+def run_body(args: argparse.Namespace, envelope: object, index: int) -> dict:
+    """The mode's part of a run's report: its findings, and more for the check."""
+    if args.mode == "codetenet":
+        return collect_check_report(args.repo, args.out_dir, index)
+    return {"findings": extract_findings(envelope)}
+
+
 def run_once(index: int, args: argparse.Namespace) -> Path | None:
     """Run one evaluation; return its report's path, or None when it failed."""
     repo = args.repo
-    prepare_repo(repo)
+    if args.mode == "codetenet":
+        make_demo_repo.build(repo)
+    else:
+        prepare_repo(repo)
     debug_log = None
     if args.debug_logs:
         debug_log = (args.out_dir / f"run-{index}.debug.log").resolve()
-    command = claude_command(args.model, repo, debug_log)
+    command = claude_command(args.model, repo, debug_log, args.mode)
     started, date = time.monotonic(), datetime.now(UTC).isoformat(timespec="seconds")
     print(f"run {index}: claude -p in {repo} with {args.model} ...", flush=True)
     try:
@@ -218,11 +283,11 @@ def run_once(index: int, args: argparse.Namespace) -> Path | None:
         return None
     try:
         envelope = json.loads(result.stdout)
-        findings = extract_findings(envelope)
-    except (json.JSONDecodeError, ValueError) as error:
+        body = run_body(args, envelope, index)
+        message = _result_message(envelope)
+    except (json.JSONDecodeError, ValueError, KeyError, OSError) as error:
         print(f"run {index}: can't read the findings ({error}); see {raw_path}")
         return None
-    message = _result_message(envelope)
     report = {
         "mode": args.mode,
         "model": args.model,
@@ -230,23 +295,27 @@ def run_once(index: int, args: argparse.Namespace) -> Path | None:
         "duration_s": duration,
         "cost_usd": message.get("total_cost_usd"),
         "num_turns": message.get("num_turns"),
-        "findings": findings,
+        **body,
     }
     report_path = args.out_dir / f"run-{index}.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    cost = report["cost_usd"]
-    print(f"run {index}: {len(findings)} findings, {duration} s, cost {cost} USD")
+    cost, found = report["cost_usd"], len(report["findings"])
+    print(f"run {index}: {found} findings, {duration} s, cost {cost} USD")
     return report_path
 
 
 def saved_reports(out_dir: Path) -> list[Path]:
     """The run-N.json reports in ``out_dir``, in run order."""
-    paths = [p for p in out_dir.glob("run-*.json") if not p.name.endswith(".raw.json")]
-    return sorted(paths, key=lambda p: int(p.stem.split("-")[1]))
+    numbered = [
+        (int(match.group(1)), path)
+        for path in out_dir.glob("run-*.json")
+        if (match := RUN_REPORT_RE.fullmatch(path.name))
+    ]
+    return [path for _, path in sorted(numbered)]
 
 
-def check_one_model(reports: list[Path]) -> None:
-    """Raise ValueError when the reports record different models."""
+def check_one_model(reports: list[Path]) -> str:
+    """The model of the reports; raise ValueError when they record different ones."""
     models: dict[str, list[str]] = {}
     for path in reports:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -258,16 +327,111 @@ def check_one_model(reports: list[Path]) -> None:
             f"the reports were made with different models ({detail}). "
             "Score each model's reports separately."
         )
+    return next(iter(models), "None")
+
+
+def target_results(check: dict, baseline: dict) -> list[tuple[str, bool]]:
+    """Each accuracy target with whether the check's summary meets it."""
+    found, correct = check["average"]["found_pct"], check["average"]["correct_pct"]
+    base_found = baseline["average"]["found_pct"]
+    base_correct = baseline["average"]["correct_pct"]
+    agreement = check["agreement_pct"]
+    as_good = (
+        found is not None
+        and correct is not None
+        and found >= base_found
+        and correct >= base_correct
+        and (found > base_found or correct > base_correct)
+    )
+    return [
+        (f"found >= {TARGET_PCT:g}%", found >= TARGET_PCT),
+        (f"correct >= {TARGET_PCT:g}%", correct is not None and correct >= TARGET_PCT),
+        (
+            f"agreement >= {TARGET_PCT:g}%",
+            agreement is not None and agreement >= TARGET_PCT,
+        ),
+        (
+            "at least as good as the baseline on found and correct, better on one",
+            as_good,
+        ),
+    ]
+
+
+def _row(name: str, summary: dict) -> str:
+    average = summary["average"]
+    cells = (average["found_pct"], average["correct_pct"], summary["agreement_pct"])
+    return name.ljust(10) + "".join(f"  {_cell(cell):>11}" for cell in cells)
+
+
+def _cell(value: float | None) -> str:
+    return "n/a" if value is None else str(value)
+
+
+def comparison(check: dict, baseline_dir: Path, model: str) -> str:
+    """The baseline's scores, the check's next to them and the targets, as text."""
+    reports = saved_reports(baseline_dir)
+    if not reports:
+        raise ValueError(f"no run-N.json baseline reports in {baseline_dir}")
+    baseline_model = check_one_model(reports)
+    if baseline_model != model:
+        raise ValueError(
+            f"the baseline in {baseline_dir} was made with {baseline_model}, "
+            f"the check runs with {model}; compare like with like"
+        )
+    baseline = score.score_files(reports, leave_out_allowed=True)
+    baseline["hard_traps"] = []  # not part of the comparison
+    header = "".ljust(10) + "".join(
+        f"  {title:>11}" for title in ("found %", "correct %", "agreement %")
+    )
+    lines = [
+        f"Baseline ({model}, {baseline_dir}), allowed lines left out:",
+        score.format_table(baseline),
+        "",
+        "Comparison (averages over the runs; hard traps are not part of it):",
+        header,
+        _row("baseline", baseline),
+        _row("codetenet", check),
+        "",
+        "Targets:",
+    ]
+    for name, met in target_results(check, baseline):
+        lines.append(f"  {'met   ' if met else 'MISSED'}  {name}")
+    return "\n".join(lines)
+
+
+def print_scores(args: argparse.Namespace, reports: list[Path]) -> None:
+    """Print the scores of ``reports`` and, for the check, the comparison."""
+    model = check_one_model(reports)
+    if args.mode == "baseline":
+        print(score.format_table(score.score_files(reports)))
+        print("\nWith findings on allowed lines left out:")
+    check = score.score_files(reports, leave_out_allowed=True)
+    print(score.format_table(check))
+    if args.mode == "codetenet":
+        dropped = [_dropped(path) for path in reports]
+        print("dropped findings per run: " + "; ".join(dropped))
+        if args.baseline_dir is not None:
+            print("\n" + comparison(check, args.baseline_dir, model))
+
+
+def _dropped(path: Path) -> str:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    dropped = (
+        data.get("summary", {}).get("dropped", {}) if isinstance(data, dict) else {}
+    )
+    detail = ", ".join(f"{reason}: {count}" for reason, count in dropped.items())
+    return f"{path.stem} {detail or 'none'}"
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mode", choices=["baseline"], default="baseline")
+    parser.add_argument("--mode", choices=["baseline", "codetenet"], default="baseline")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--repo", type=Path, default=make_demo_repo.DEFAULT_OUT)
     parser.add_argument("--timeout-min", type=float, default=20.0)
+    parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--debug-logs", action="store_true")
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--score-only", action="store_true")
@@ -277,8 +441,12 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     if args.prepare_only:
-        prepare_repo(args.repo)
-        print(f"Built {args.repo} with the rules in CLAUDE.md.")
+        if args.mode == "codetenet":
+            make_demo_repo.build(args.repo)
+            print(f"Built {args.repo}.")
+        else:
+            prepare_repo(args.repo)
+            print(f"Built {args.repo} with the rules in CLAUDE.md.")
         return 0
     args.out_dir.mkdir(parents=True, exist_ok=True)
     if args.score_only:
@@ -294,11 +462,10 @@ def main() -> int:
         print(f"No run-N.json reports in {args.out_dir}.")
         return 1
     try:
-        check_one_model(reports)
-    except (OSError, ValueError) as error:
+        print_scores(args, reports)
+    except (OSError, ValueError, KeyError) as error:
         print(f"eval_check.py: {error}", file=sys.stderr)
         return 2
-    print(score.format_table(score.score_files(reports)))
     return 0
 
 

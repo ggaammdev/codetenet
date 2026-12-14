@@ -2,7 +2,7 @@
 
 Usage:
     uv run python scripts/score.py REPORT.json... [--expected KEY.json] [--json]
-        [--repo-root DIR]
+        [--repo-root DIR] [--leave-out-allowed]
     uv run python scripts/score.py REPORT.json KEY.json
 
 The answer key defaults to demo/expected.json. Without --expected, a last
@@ -27,6 +27,7 @@ Per report:
   (n/a for an empty report);
 - traps: unmatched findings in the same file and within 2 lines of a trap,
   for any rule;
+- hard_traps: the same for the key's harder traps (``hard_traps``);
 - old: unmatched findings with the rule and file of an old violation (in code
   the change didn't touch) and within 2 lines of it;
 - allowed: the same for the lines with a ``codetenet: allow`` comment;
@@ -34,6 +35,13 @@ Per report:
   that another finding already matched, within 2 lines of it;
 - other: every other unmatched finding (other false positives).
 Each unmatched finding is counted once, in the first of these groups it fits.
+
+Left out. Findings on hard traps are counted only under hard_traps: they are
+left out of findings, correct and agreement, because the hard traps are not
+part of the comparison with the baseline. With --leave-out-allowed, findings on
+allowed lines are left out the same way (still counted under allowed), because
+a plain review has no allowed-exception convention. The summary also says, for
+each hard trap, in how many reports it was reported.
 
 Agreement, with several reports. Every finding gets a key
 (rule ID, file, anchor). The anchor is the planted violation it matched, else
@@ -82,8 +90,10 @@ class Score:
     allowed: int
     duplicates: int
     other: int
+    hard_traps: int = 0
     keys: list[Key] = field(default_factory=list, repr=False)
     unanchored: list[Finding] = field(default_factory=list, repr=False)
+    hard_trap_hits: set[int] = field(default_factory=set, repr=False)
 
 
 def _is_absolute(path: str) -> bool:
@@ -139,7 +149,7 @@ def load_report(path: Path, repo_root: str | None = None) -> list[Finding]:
 def load_expected(path: Path = DEFAULT_EXPECTED) -> dict[str, list[dict]]:
     """Load the answer key with normalised file paths."""
     key = json.loads(path.read_text(encoding="utf-8"))
-    for group in ("violations", "traps", "allowed", "old_violations"):
+    for group in ("violations", "traps", "allowed", "old_violations", "hard_traps"):
         key.setdefault(group, [])
         for entry in key[group]:
             entry["file"] = normalise_path(entry["file"])
@@ -172,9 +182,11 @@ def match(findings: list[Finding], violations: list[dict]) -> dict[int, int]:
 
 
 def classify(finding: Finding, key: dict, matched_violations: list[dict]) -> str:
-    """The group of an unmatched finding: traps, old, allowed, duplicates or other."""
-    if any(_near(finding, trap, same_rule=False) for trap in key["traps"]):
-        return "traps"
+    """The group of an unmatched finding: traps, hard_traps, old, allowed,
+    duplicates or other."""
+    for name in ("traps", "hard_traps"):
+        if any(_near(finding, trap, same_rule=False) for trap in key[name]):
+            return name
     groups = (
         ("old", key["old_violations"]),
         ("allowed", key["allowed"]),
@@ -200,15 +212,37 @@ def _percent(part: int, whole: int) -> float | None:
     return round(100.0 * part / whole, 1) if whole else None
 
 
-def score_report(findings: list[Finding], key: dict, name: str = "report") -> Score:
+def _hard_trap_hits(findings: list[Finding], key: dict) -> set[int]:
+    """The indexes of the hard traps that these findings report."""
+    return {
+        index
+        for index, trap in enumerate(key["hard_traps"])
+        for finding in findings
+        if _near(finding, trap, same_rule=False)
+    }
+
+
+def score_report(
+    findings: list[Finding],
+    key: dict,
+    name: str = "report",
+    leave_out_allowed: bool = False,
+) -> Score:
     """Score one report's findings against the answer key."""
     violations = key["violations"]
     matched = match(findings, violations)
     matched_violations = [violations[v] for v in matched.values()]
-    counts = {"traps": 0, "old": 0, "allowed": 0, "duplicates": 0, "other": 0}
-    unmatched = [f for i, f in enumerate(findings) if i not in matched]
-    for finding in unmatched:
-        counts[classify(finding, key, matched_violations)] += 1
+    counts = dict.fromkeys(
+        ("traps", "hard_traps", "old", "allowed", "duplicates", "other"), 0
+    )
+    left_out_groups = {"hard_traps", "allowed"} if leave_out_allowed else {"hard_traps"}
+    unmatched, left_out = [], []
+    for index, finding in enumerate(findings):
+        if index in matched:
+            continue
+        group = classify(finding, key, matched_violations)
+        counts[group] += 1
+        (left_out if group in left_out_groups else unmatched).append(finding)
     keys = [
         (findings[f].rule_id, findings[f].file, f"violation-{v}")
         for f, v in matched.items()
@@ -220,15 +254,17 @@ def score_report(findings: list[Finding], key: dict, name: str = "report") -> Sc
             unanchored.append(finding)
         else:
             keys.append((finding.rule_id, finding.file, f"violation-{nearest}"))
+    kept = len(matched) + len(unmatched)
     return Score(
         name=name,
-        findings=len(findings),
+        findings=kept,
         matched=len(matched),
         planted=len(violations),
         found_pct=_percent(len(matched), len(violations)) or 0.0,
-        correct_pct=_percent(len(matched), len(findings)),
+        correct_pct=_percent(len(matched), kept),
         keys=keys,
         unanchored=unanchored,
+        hard_trap_hits=_hard_trap_hits(left_out, key),
         **counts,
     )
 
@@ -267,15 +303,24 @@ def agreement(scores: list[Score]) -> float | None:
     return _percent(len(common), len(union)) if union else 100.0
 
 
-def summarise(scores: list[Score]) -> dict:
-    """Per-report scores, their average and the agreement, as plain data."""
+def summarise(scores: list[Score], key: dict | None = None) -> dict:
+    """Per-report scores, their average, the agreement and the hard traps."""
     rows = []
     for score in scores:
         row = asdict(score)
-        del row["keys"], row["unanchored"]
+        del row["keys"], row["unanchored"], row["hard_trap_hits"]
         rows.append(row)
     average = {column: _mean([row[column] for row in rows]) for _, column in COLUMNS}
-    return {"reports": rows, "average": average, "agreement_pct": agreement(scores)}
+    hard_traps = [
+        {**trap, "reported_in": sum(index in s.hard_trap_hits for s in scores)}
+        for index, trap in enumerate((key or {}).get("hard_traps", []))
+    ]
+    return {
+        "reports": rows,
+        "average": average,
+        "agreement_pct": agreement(scores),
+        "hard_traps": hard_traps,
+    }
 
 
 def _mean(values: list[float | None]) -> float | None:
@@ -293,6 +338,7 @@ COLUMNS = (
     ("allowed", "allowed"),
     ("dup", "duplicates"),
     ("other", "other"),
+    ("hard", "hard_traps"),
 )
 
 
@@ -311,7 +357,23 @@ def format_table(summary: dict) -> str:
     lines.append(f"planted violations: {planted}")
     if summary["agreement_pct"] is not None:
         lines.append(f"agreement: {summary['agreement_pct']}%")
+    lines += _hard_trap_lines(summary.get("hard_traps", []), len(summary["reports"]))
     return "\n".join(lines)
+
+
+def _hard_trap_lines(hard_traps: list[dict], reports: int) -> list[str]:
+    """One line per hard trap: where it is and in how many reports it was reported."""
+    if not hard_traps:
+        return []
+    hit = sum(trap["reported_in"] > 0 for trap in hard_traps)
+    lines = [f"hard traps reported: {hit} of {len(hard_traps)}"]
+    for trap in hard_traps:
+        where = f"{trap['file'].rsplit('/', 1)[-1]}:{trap['line']}"
+        lines.append(
+            f"  {where} ({trap['looks_like']}): "
+            f"reported in {trap['reported_in']} of {reports}"
+        )
+    return lines
 
 
 def _cell(value: float | int | None) -> str:
@@ -322,13 +384,15 @@ def score_files(
     reports: list[Path],
     expected: Path = DEFAULT_EXPECTED,
     repo_root: str | None = None,
+    leave_out_allowed: bool = False,
 ) -> dict:
     """Load and score report files; return the summary."""
     key = load_expected(expected)
     scores = [
-        score_report(load_report(path, repo_root), key, path.name) for path in reports
+        score_report(load_report(path, repo_root), key, path.name, leave_out_allowed)
+        for path in reports
     ]
-    return summarise(scores)
+    return summarise(scores, key)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -339,6 +403,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--repo-root",
         help="strip this folder from absolute file paths in the reports",
+    )
+    parser.add_argument(
+        "--leave-out-allowed",
+        action="store_true",
+        help="leave findings on allowed lines out of findings, correct and agreement",
     )
     args = parser.parse_args(argv)
     if args.expected is None:
@@ -353,7 +422,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        summary = score_files(args.paths, args.expected, args.repo_root)
+        summary = score_files(
+            args.paths, args.expected, args.repo_root, args.leave_out_allowed
+        )
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"score.py: {error}", file=sys.stderr)
         return 2

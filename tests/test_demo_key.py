@@ -24,7 +24,7 @@ RULES = {rule.id: rule for rule in load_rules(BASE / ".codetenet" / "rules")}
 SERVICES = ("orders-py", "web-ts", "billing-java")
 MARKED = [
     (kind, entry, entry.get("rule_id") or entry["looks_like"])
-    for kind in ("violations", "traps", "allowed")
+    for kind in ("violations", "traps", "allowed", "hard_traps")
     for entry in KEY[kind]
 ]
 
@@ -79,11 +79,13 @@ def test_counts_per_service():
     assert len(KEY["traps"]) == 18
     assert len(KEY["allowed"]) == 3
     assert len(KEY["old_violations"]) == 3
+    assert len(KEY["hard_traps"]) == 6
     for kind, per_service in [
         ("violations", 14),
         ("traps", 6),
         ("allowed", 1),
         ("old_violations", 1),
+        ("hard_traps", 2),
     ]:
         counts = Counter(service(entry) for entry in KEY[kind])
         assert counts == dict.fromkeys(SERVICES, per_service), kind
@@ -142,8 +144,15 @@ def test_regex_violations_match_their_pattern():
             assert re.search(pattern, line), entry
 
 
+def test_hard_traps_are_in_new_files():
+    # New files only, so the lines of the rest of the key never move.
+    for entry in KEY["hard_traps"]:
+        assert (CHANGE / entry["file"]).is_file(), entry
+        assert not (BASE / entry["file"]).exists(), entry
+
+
 def test_traps_match_no_applicable_regex():
-    for entry in KEY["traps"]:
+    for entry in KEY["traps"] + KEY["hard_traps"]:
         line = final_lines(entry["file"])[entry["line"] - 1]
         for rule in RULES.values():
             if rule.pattern is not None and applies(rule, entry["file"]):

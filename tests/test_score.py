@@ -69,3 +69,17 @@ def test_absolute_paths_need_repo_root(tmp_path):
     assert score.main([str(report)]) == 2
     summary = score.score_files([report], repo_root=root)
     assert summary["reports"][0]["matched"] == 1
+
+
+def test_hard_traps_and_allowed_lines_are_left_out(tmp_path):
+    report = tmp_path / "run-1.json"
+    findings = [*handcrafted_report(), finding(KEY["hard_traps"][0])]
+    report.write_text(json.dumps(findings), "utf-8")
+    summary = score.score_files([report])
+    row = summary["reports"][0]
+    # The hard trap is counted on its own and left out of findings and correct.
+    assert (row["hard_traps"], row["findings"]) == (1, 7)
+    assert [trap["reported_in"] for trap in summary["hard_traps"]] == [1, 0, 0, 0, 0, 0]
+    row = score.score_files([report], leave_out_allowed=True)["reports"][0]
+    assert (row["allowed"], row["findings"]) == (1, 6)
+    assert row["correct_pct"] == round(200 / 6, 1)
