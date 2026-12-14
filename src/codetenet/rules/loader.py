@@ -27,10 +27,11 @@ _HEADING_RE = re.compile(r" {0,3}##[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*")
 _FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,}).*")
 
 
-def find_rules_dir(start: Path) -> Path:
+def locate_rules_dir(start: Path) -> Path | None:
     """Return the ``.codetenet/rules/`` folder found walking up from ``start``.
 
     The walk stops at the git root, the first folder that holds a ``.git`` entry.
+    Returns ``None`` when there is no such folder.
     """
     start = start.resolve()
     for folder in (start, *start.parents):
@@ -39,6 +40,15 @@ def find_rules_dir(start: Path) -> Path:
             return candidate
         if (folder / ".git").exists():
             break
+    return None
+
+
+def find_rules_dir(start: Path) -> Path:
+    """Return the rules folder like ``locate_rules_dir``, or raise if there is none."""
+    found = locate_rules_dir(start)
+    if found is not None:
+        return found
+    start = start.resolve()
     raise CodeTenetError(
         f"No .codetenet/rules/ folder found from {start} up to the git root. "
         "Create .codetenet/rules/ at the repository root and add rule files to it, "

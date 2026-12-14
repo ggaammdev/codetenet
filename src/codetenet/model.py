@@ -1,4 +1,4 @@
-"""Data classes: Rule, ChangedFile, Finding, Batch."""
+"""Data classes: Rule, ChangedFile, Change, Finding."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,3 +70,28 @@ class Change:
     base: str | None
     merge_base: str | None
     files: tuple[ChangedFile, ...]
+
+
+FINDING_SOURCES: tuple[str, ...] = ("regex", "ai")
+"""Where a finding comes from: a regex rule's pattern, or the AI's judgement."""
+
+
+@dataclass(frozen=True)
+class Finding:
+    """A rule violation on one line of a changed file.
+
+    ``file`` is relative to the repository root, with forward slashes, and
+    ``line`` is 1-based. ``quote`` is the code on that line (for a regex
+    finding, the whole line without surrounding whitespace). ``source`` is a
+    value of ``FINDING_SOURCES``. ``explanation`` says why the line breaks
+    the rule; regex findings have none.
+    """
+
+    rule_id: str
+    title: str
+    severity: str
+    source: str
+    file: str
+    line: int
+    quote: str
+    explanation: str | None = None

@@ -8,14 +8,27 @@ from pathlib import Path
 
 from codetenet import __version__
 from codetenet.change.files import find_change
+from codetenet.checking.regex_check import regex_report
+from codetenet.checking.report import report_json, report_text
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, Rule
 from codetenet.rules.lint import lint_rules
-from codetenet.rules.loader import find_rules_dir, load_rules, rule_files
+from codetenet.rules.loader import (
+    find_rules_dir,
+    load_rules,
+    locate_rules_dir,
+    rule_files,
+)
 from codetenet.rules.select import Selection, select_rules
 
 EXIT_OK = 0
+EXIT_VIOLATIONS = 1
 EXIT_USAGE = 2
+
+NO_RULES_MESSAGE = """\
+No .codetenet/rules/ folder found, so there is nothing to check yet.
+To get started, run /codetenet:propose-rules in Claude Code to draft rules from
+this repository, or write your own: see docs/rule-format.md."""
 
 
 def _not_implemented(args: argparse.Namespace) -> int:
@@ -91,11 +104,22 @@ def _rules_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _load_check(args: argparse.Namespace) -> tuple[Change, list[Rule], Selection]:
-    """Find the change and the rules, and select the rules for each file."""
+def _load_check(
+    args: argparse.Namespace,
+) -> tuple[Change, list[Rule], Selection] | None:
+    """Find the change and the rules, and select the rules for each file.
+
+    Returns ``None`` when no rules folder is given or found.
+    """
     paths = [Path(path) for path in args.paths] if args.paths else None
     change = find_change(Path.cwd(), base=args.base, paths=paths)
-    rules = load_rules(_rules_dir(args))
+    if args.rules_dir is not None:
+        rules_dir = Path(args.rules_dir)
+    else:
+        rules_dir = locate_rules_dir(Path.cwd())
+        if rules_dir is None:
+            return None
+    rules = load_rules(rules_dir)
     return change, rules, select_rules(rules, change.files)
 
 
@@ -144,16 +168,42 @@ def _explain_json(change: Change, selection: Selection) -> dict[str, object]:
     }
 
 
+def _ai_rules_note(selection: Selection) -> str | None:
+    ai_rules = {
+        rule.id
+        for file_rules in selection.files
+        for rule in file_rules.rules
+        if rule.kind == "ai"
+    }
+    if not ai_rules:
+        return None
+    return (
+        f"{len(ai_rules)} AI rule(s) also apply to this change; "
+        "run /codetenet:check in Claude Code to check them too."
+    )
+
+
 def _check(args: argparse.Namespace) -> int:
-    if not args.explain:
-        # The regex check itself comes with task 3.3.
-        return _not_implemented(args)
-    change, rules, selection = _load_check(args)
+    loaded = _load_check(args)
+    if loaded is None:
+        print(NO_RULES_MESSAGE)
+        return EXIT_OK
+    change, rules, selection = loaded
+    if args.explain:
+        if args.json:
+            print(json.dumps(_explain_json(change, selection), indent=2))
+        else:
+            print("\n".join(_explain_lines(change, rules, selection)))
+        return EXIT_OK
+    report = regex_report(change, selection)
     if args.json:
-        print(json.dumps(_explain_json(change, selection), indent=2))
+        print(json.dumps(report_json(report), indent=2))
     else:
-        print("\n".join(_explain_lines(change, rules, selection)))
-    return EXIT_OK
+        print("\n".join(report_text(report)))
+        note = _ai_rules_note(selection)
+        if note:
+            print(note)
+    return EXIT_VIOLATIONS if report.has_must else EXIT_OK
 
 
 def _add_check_options(parser: argparse.ArgumentParser) -> None:

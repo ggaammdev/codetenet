@@ -161,6 +161,16 @@ def list_orders(orders: OrdersRepository) -> list[Order]:
 ```
 ````
 
+## Allowed exceptions
+
+When a line has a good reason to break a rule, mark it with a comment on the same line or on the line above:
+
+```python
+print(table)  # codetenet: allow python/no-print operators read this table
+```
+
+The comment names the rule ID and a reason, and works in any comment syntax (`#`, `//`, `/* */` and others). It silences only that rule on that line. A comment without a reason is ignored, and the report says so. Every allowed exception is listed in the report, so they stay visible.
+
 ## When a file is broken
 
 CodeTenet refuses to use a broken rule file and names the file and the problem, for example:

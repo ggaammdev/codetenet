@@ -1,1 +1,99 @@
-"""Run regex rules on changed lines."""
+"""Run regex rules on changed lines.
+
+Each regex rule that applies to a changed file is run with ``re.search`` on
+every changed line of that file, case-sensitive. Lines longer than
+``MAX_LINE_CHARS`` characters are skipped. A match gives one finding per rule
+and line, with the line as the quote.
+"""
+
+import re
+from collections.abc import Iterable
+from pathlib import Path
+
+from codetenet.change.files import read_lines
+from codetenet.checking.report import CheckScope, Report, make_report
+from codetenet.checking.suppress import apply_allowed_exceptions
+from codetenet.errors import CodeTenetError
+from codetenet.model import Change, Finding, Rule
+from codetenet.rules.select import FileRules, Selection
+
+MAX_LINE_CHARS = 2000
+"""Lines longer than this are skipped by regex rules."""
+
+
+def compile_pattern(rule: Rule) -> re.Pattern[str]:
+    """Return ``rule``'s compiled pattern. The rule must be a regex rule."""
+    try:
+        return re.compile(rule.pattern or "")
+    except re.error as error:
+        raise CodeTenetError(
+            f"{rule.id}: the pattern is not a valid regular expression ({error}). "
+            "Fix the rule file; `codetenet rules lint` shows every problem."
+        ) from error
+
+
+def regex_findings(root: Path, selection: Iterable[FileRules]) -> list[Finding]:
+    """Return the findings of the regex rules on the changed lines.
+
+    ``root`` is the repository root and ``selection`` the rules that apply to
+    each changed file. Findings are in file order, then line order, then rule
+    order. Allowed exceptions are not applied here.
+    """
+    patterns: dict[str, re.Pattern[str]] = {}
+    findings: list[Finding] = []
+    for file_rules in selection:
+        rules = [rule for rule in file_rules.rules if rule.kind == "regex"]
+        if not rules:
+            continue
+        for rule in rules:
+            if rule.id not in patterns:
+                patterns[rule.id] = compile_pattern(rule)
+        lines = read_lines(root / file_rules.file.path)
+        for first, last in file_rules.file.changed_lines:
+            for number in range(first, min(last, len(lines)) + 1):
+                findings += _line_findings(
+                    file_rules.file.path, number, lines[number - 1], rules, patterns
+                )
+    return findings
+
+
+def regex_report(change: Change, selection: Selection) -> Report:
+    """Run the regex rules on ``change``, apply allowed exceptions and report."""
+    findings = regex_findings(change.root, selection.files)
+    regex_rules = {
+        rule.id
+        for file_rules in selection.files
+        for rule in file_rules.rules
+        if rule.kind == "regex"
+    }
+    scope = CheckScope(
+        base=change.base,
+        merge_base=change.merge_base,
+        files_checked=len(change.files),
+        rules_checked=len(regex_rules),
+    )
+    return make_report(scope, apply_allowed_exceptions(change.root, findings))
+
+
+def _line_findings(
+    path: str,
+    number: int,
+    text: str,
+    rules: list[Rule],
+    patterns: dict[str, re.Pattern[str]],
+) -> list[Finding]:
+    if len(text) > MAX_LINE_CHARS:
+        return []
+    return [
+        Finding(
+            rule_id=rule.id,
+            title=rule.title,
+            severity=rule.severity,
+            source="regex",
+            file=path,
+            line=number,
+            quote=text.strip(),
+        )
+        for rule in rules
+        if patterns[rule.id].search(text)
+    ]
