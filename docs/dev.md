@@ -26,7 +26,7 @@ Load the plugin from your working copy for one session, in the repository you wa
 claude --plugin-dir /path/to/codetenet/plugin
 ```
 
-Then type `/codetenet:check` (add `--no-fix` to stop after the report, or `--base REF` to compare with another branch). After editing a skill, run `/reload-plugins` in the session.
+Then type `/codetenet:check` (add `--base REF` to compare with another branch). The skill shows the verified report, with a suggested fix for each finding, and changes no code; you can then ask Claude to fix findings by number. After editing a skill, run `/reload-plugins` in the session.
 
 Validate the plugin and the marketplace from the project root:
 

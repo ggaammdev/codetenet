@@ -1,6 +1,6 @@
 # Rule format
 
-A CodeTenet rule is one Markdown file: a short statement, the reason for it, and a pair of examples, one that breaks the rule ("Don't") and one that follows it ("Do"). The examples tell the checker what to look for and the fix step what to produce.
+A CodeTenet rule is one Markdown file: a short statement, the reason for it, and a pair of examples, one that breaks the rule ("Don't") and one that follows it ("Do"). The examples tell the checker what to look for and the developer what a fix looks like.
 
 ## Where rules live
 
@@ -84,6 +84,8 @@ A rule applies to a changed file when the file's language is in `languages`, its
 - **`## Do`** holds at least one fenced code block with the same code written the right way.
 
 All three sections are required. Text around the code blocks is allowed. Other `##` sections, for example `## Evidence`, are allowed and ignored by checks.
+
+Give each code block a language tag, such as ` ```python ` or ` ```ts `. The report shows a Do example under every finding as the suggested fix: the first one whose tag names the language of the finding's file (the language ID or a file extension, such as `typescript` or `ts`), or else the first Do example. Examples longer than 8 lines are cut to their first 7 lines and a `…` line. CodeTenet only shows the fix; it never changes the code.
 
 ## Regex rules and AI rules
 

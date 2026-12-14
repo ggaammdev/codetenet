@@ -1,6 +1,6 @@
 # CodeTenet
 
-CodeTenet checks your change against your company's coding rules before you open a pull request, lists what breaks them and offers fixes.
+CodeTenet checks your change against your company's coding rules before you open a pull request, and lists what breaks them with a suggested fix for each finding. It never changes your code.
 
 - **Rules live in your repository** under `.codetenet/rules/`, one Markdown file per rule, each with a "Do" and a "Don't" example.
 - **Two kinds of rules.** A rule with a regex pattern is checked by regex: fast, free and repeatable. A rule without one is judged by AI in Claude Code.
@@ -12,7 +12,7 @@ CodeTenet checks your change against your company's coding rules before you open
 
 - Python 3.12 or later
 - git
-- Claude Code, for AI-judged rules and fixes
+- Claude Code, for AI-judged rules
 
 ## Development
 

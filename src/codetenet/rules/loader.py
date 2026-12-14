@@ -15,7 +15,7 @@ from typing import Any
 import yaml
 
 from codetenet.errors import CodeTenetError
-from codetenet.model import SEVERITIES, Rule
+from codetenet.model import SEVERITIES, CodeExample, Rule
 
 RULES_DIR_PARTS = (".codetenet", "rules")
 HEADER_FIELDS = ("id", "title", "severity", "languages", "paths", "exclude", "pattern")
@@ -24,7 +24,7 @@ REQUIRED_SECTIONS = ("Why", "Don't", "Do")
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*")
 _HEADING_RE = re.compile(r" {0,3}##[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*")
-_FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,}).*")
+_FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 
 
 def locate_rules_dir(start: Path) -> Path | None:
@@ -330,7 +330,7 @@ def _section_text(sections: dict[str, list[str]], name: str, where: str) -> str:
 
 def _section_examples(
     sections: dict[str, list[str]], name: str, where: str
-) -> tuple[str, ...]:
+) -> tuple[CodeExample, ...]:
     blocks = _code_blocks(_section_lines(sections, name, where))
     if not blocks:
         raise CodeTenetError(
@@ -340,17 +340,21 @@ def _section_examples(
     return blocks
 
 
-def _code_blocks(lines: list[str]) -> tuple[str, ...]:
-    """Return the contents of the fenced code blocks in ``lines``."""
-    blocks: list[str] = []
+def _code_blocks(lines: list[str]) -> tuple[CodeExample, ...]:
+    """Return the fenced code blocks in ``lines``, with their language tags."""
+    blocks: list[CodeExample] = []
     content: list[str] = []
     fence: str | None = None
+    language = ""
     for line in lines:
         if fence is None:
-            fence = _fence_opening(line)
-            content = []
+            opening = _FENCE_RE.fullmatch(line)
+            if opening:
+                fence = opening.group(1)
+                language = next(iter(opening.group(2).split()), "")
+                content = []
         elif _closes_fence(line, fence):
-            blocks.append("\n".join(content))
+            blocks.append(CodeExample(language=language, code="\n".join(content)))
             fence = None
         else:
             content.append(line)

@@ -79,9 +79,9 @@ def _rule_section(rule: Rule) -> str:
         rule.statement,
         f"#### Why\n\n{rule.why}",
         "#### Don't",
-        *(_fenced(example, "") for example in rule.dont_examples),
+        *(_fenced(example.code, "") for example in rule.dont_examples),
         "#### Do",
-        *(_fenced(example, "") for example in rule.do_examples),
+        *(_fenced(example.code, "") for example in rule.do_examples),
     ]
     return "\n\n".join(parts)
 

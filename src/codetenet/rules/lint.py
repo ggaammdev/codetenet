@@ -84,10 +84,10 @@ def _pattern_problems(rule: Rule) -> list[str]:
         f"the pattern '{rule.pattern}' matches no line of Don't example {number}. "
         "Fix the pattern or the example."
         for number, example in enumerate(rule.dont_examples, start=1)
-        if _matching_line(regex, example) is None
+        if _matching_line(regex, example.code) is None
     ]
     for number, example in enumerate(rule.do_examples, start=1):
-        line = _matching_line(regex, example)
+        line = _matching_line(regex, example.code)
         if line is not None:
             reasons.append(
                 f"the pattern '{rule.pattern}' matches Do example {number} "

@@ -7,8 +7,9 @@ new run folder under ``.codetenet/.runs/``:
   (``codetenet verify`` applies them to all findings at once),
 - ``batch-NNN.md``: one per batch of changed files and AI rules, answered in
   ``findings-NNN.json`` next to it,
-- ``request.json``: the run's facts (base, merge base, files, rules and
-  batches), which ``codetenet verify`` reads to check every AI finding.
+- ``request.json``: the run's facts (base, merge base, files, rules with
+  their Do examples, and batches), which ``codetenet verify`` reads to check
+  every AI finding and to give it a suggested fix.
 """
 
 import json
@@ -28,14 +29,14 @@ from codetenet.checking.batches import (
     plan_batches,
 )
 from codetenet.checking.regex_check import regex_findings
-from codetenet.checking.report import finding_json
+from codetenet.checking.report import example_json, finding_json
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.model import Batch, Change, Finding, Rule
 from codetenet.rules.select import Selection
 
 REQUEST_FILE = "request.json"
 REGEX_FINDINGS_FILE = "regex-findings.json"
-REQUEST_VERSION = 1
+REQUEST_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -113,6 +114,7 @@ def request_json(run: PreparedRun, created: datetime) -> dict[str, object]:
     For each batch it lists the batch and findings files, the rules, and each
     file part with the rules it is checked against and the lines it shows.
     Each changed file lists its changed lines and the rules that apply to it.
+    Each rule lists its Do examples in full, for the findings' suggested fixes.
     """
     change = run.change
     return {
@@ -144,6 +146,7 @@ def request_json(run: PreparedRun, created: datetime) -> dict[str, object]:
                 "title": rule.title,
                 "severity": rule.severity,
                 "kind": rule.kind,
+                "do_examples": [example_json(example) for example in rule.do_examples],
             }
             for rule in _applying_rules(run.selection)
         ],

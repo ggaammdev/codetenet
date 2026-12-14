@@ -142,9 +142,13 @@ def test_correct_finding_is_kept_and_merged_with_regex(run_dir, capsys):
     finding = report["findings"][0]
     assert finding["severity"] == "must"
     assert finding["explanation"] == "Money as a float."
+    for finding in report["findings"]:
+        assert finding["suggested_fix"] == {"language": "python", "code": "good()"}
     assert report["summary"]["dropped"] == {}
     assert main(["verify", "--run-dir", str(run_dir)]) == 1
-    assert "1 must, 1 should" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "1 must, 1 should" in text
+    assert text.count("         Suggested fix:\n           good()\n") == 2
 
 
 def test_wrong_line_within_3_is_corrected(run_dir, capsys):

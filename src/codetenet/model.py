@@ -1,4 +1,4 @@
-"""Data classes: Rule, ChangedFile, Change, Finding, BatchPart, Batch."""
+"""Data classes: CodeExample, Rule, ChangedFile, Change, Finding, BatchPart, Batch."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,8 +16,24 @@ LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
 
 
 @dataclass(frozen=True)
+class CodeExample:
+    """A fenced code block: its language tag and its code.
+
+    ``language`` is the first word after the opening fence, for example
+    ``python`` or ``ts``, or ``""`` when the block has none.
+    """
+
+    language: str
+    code: str
+
+
+@dataclass(frozen=True)
 class Rule:
-    """One coding rule, read from a rule file."""
+    """One coding rule, read from a rule file.
+
+    ``dont_examples`` and ``do_examples`` are the code blocks of the
+    ``## Don't`` and ``## Do`` sections, in order.
+    """
 
     id: str
     title: str
@@ -28,8 +44,8 @@ class Rule:
     pattern: str | None
     statement: str
     why: str
-    dont_examples: tuple[str, ...]
-    do_examples: tuple[str, ...]
+    dont_examples: tuple[CodeExample, ...]
+    do_examples: tuple[CodeExample, ...]
     source_path: Path
 
     @property
@@ -84,7 +100,8 @@ class Finding:
     ``line`` is 1-based. ``quote`` is the code on that line (for a regex
     finding, the whole line without surrounding whitespace). ``source`` is a
     value of ``FINDING_SOURCES``. ``explanation`` says why the line breaks
-    the rule; regex findings have none.
+    the rule; regex findings have none. ``suggested_fix`` is the rule's Do
+    example shown as the way to fix it.
     """
 
     rule_id: str
@@ -95,6 +112,7 @@ class Finding:
     line: int
     quote: str
     explanation: str | None = None
+    suggested_fix: CodeExample | None = None
 
 
 @dataclass(frozen=True)

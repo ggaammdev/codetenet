@@ -13,10 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codetenet.errors import CodeTenetError
-from codetenet.model import ChangedFile, Finding
+from codetenet.model import ChangedFile, CodeExample, Finding
 
 REQUEST_FILE = "request.json"
-REQUEST_VERSION = 1
+REQUEST_VERSION = 2
 
 ANSWER_FIELDS: dict[str, type] = {
     "rule_id": str,
@@ -51,10 +51,11 @@ class BatchFacts:
 
 @dataclass(frozen=True)
 class RuleFacts:
-    """The title and severity of a rule that applies to the change."""
+    """The title, severity and Do examples of a rule that applies to the change."""
 
     title: str
     severity: str
+    do_examples: tuple[CodeExample, ...]
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,18 @@ def _changed_file(item: Mapping[str, object]) -> ChangedFile:
         path=str(item["path"]),
         language=None if language is None else str(language),
         changed_lines=_ranges(item["changed_lines"]),
+    )
+
+
+def _example(item: Mapping[str, object]) -> CodeExample:
+    return CodeExample(language=str(item["language"]), code=str(item["code"]))
+
+
+def _rule_facts(item: Mapping[str, object]) -> RuleFacts:
+    return RuleFacts(
+        title=str(item["title"]),
+        severity=str(item["severity"]),
+        do_examples=tuple(_example(example) for example in item["do_examples"]),
     )
 
 
@@ -142,10 +155,7 @@ def load_run(run_dir: Path) -> RunFacts:
             base=data["base"],
             merge_base=data["merge_base"],
             files={item["path"]: _changed_file(item) for item in data["files"]},
-            rules={
-                item["id"]: RuleFacts(str(item["title"]), str(item["severity"]))
-                for item in data["rules"]
-            },
+            rules={item["id"]: _rule_facts(item) for item in data["rules"]},
             batches=tuple(_batch(item) for item in data["batches"]),
             regex_findings_file=str(data["regex_findings_file"]),
         )
@@ -174,6 +184,7 @@ def load_regex_findings(run: RunFacts) -> list[Finding]:
 def _regex_finding(item: Mapping[str, object]) -> Finding:
     if item["source"] != "regex":
         raise ValueError(f"a finding from {item['source']!r}, not from a regex rule")
+    fix = item["suggested_fix"]
     return Finding(
         rule_id=str(item["rule_id"]),
         title=str(item["title"]),
@@ -182,6 +193,7 @@ def _regex_finding(item: Mapping[str, object]) -> Finding:
         file=str(item["file"]),
         line=int(item["line"]),
         quote=str(item["quote"]),
+        suggested_fix=None if fix is None else _example(fix),
     )
 
 

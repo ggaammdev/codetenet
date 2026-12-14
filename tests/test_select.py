@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from codetenet.cli import main
-from codetenet.model import ChangedFile, Rule
+from codetenet.model import ChangedFile, CodeExample, Rule
 from codetenet.rules.select import select_rules
 
 
@@ -25,8 +25,8 @@ def rule(
         pattern=None,
         statement="Statement.",
         why="Reason.",
-        dont_examples=("bad",),
-        do_examples=("good",),
+        dont_examples=(CodeExample("", "bad"),),
+        do_examples=(CodeExample("", "good"),),
         source_path=Path(f"{rule_id}.md"),
     )
 

@@ -19,6 +19,7 @@ other finding is dropped and counted by reason. The verified AI findings are
 merged with the regex findings, duplicates removed (same rule, file and
 line; the regex finding or the first answer wins), allowed exceptions
 applied, and the report is written to ``report.json`` in the run folder.
+Each verified AI finding gets its rule's Do example as the suggested fix.
 """
 
 import json
@@ -35,7 +36,13 @@ from codetenet.checking.answers import (
     load_regex_findings,
     load_run,
 )
-from codetenet.checking.report import CheckScope, Report, make_report, report_json
+from codetenet.checking.report import (
+    CheckScope,
+    Report,
+    make_report,
+    report_json,
+    suggested_fix,
+)
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.model import Finding
 
@@ -109,6 +116,7 @@ class _Verifier:
             line=line,
             quote=answer.quote.strip(),
             explanation=answer.explanation.strip() or None,
+            suggested_fix=suggested_fix(rule.do_examples, changed.language),
         )
 
 

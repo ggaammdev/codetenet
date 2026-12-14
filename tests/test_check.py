@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from codetenet.checking.report import TRIM_MARK, suggested_fix
 from codetenet.checking.suppress import parse_allow_comments
 from codetenet.cli import main
+from codetenet.model import CodeExample
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -120,6 +122,35 @@ def test_must_violation_exits_1(repo, capsys):
     assert finding["source"] == "regex"
     assert finding["severity"] == "must"
     assert report["summary"]["must"] == 1
+
+
+def test_finding_carries_the_rules_do_example_as_suggested_fix(repo, capsys):
+    add_rule(repo, "python/no-print", "must", r"(?<![\w.])print\(")
+    write(repo, "new.py", ["def new():", '    print("new")'])
+    _code, report = check_json(capsys)
+    assert report["findings"][0]["suggested_fix"] == {
+        "language": "python",
+        "code": 'logger.info("x")',
+    }
+    main(["check"])
+    text = capsys.readouterr().out
+    assert '         Suggested fix:\n           logger.info("x")\n' in text
+
+
+def test_suggested_fix_prefers_the_files_language_and_is_trimmed():
+    long_python = "\n".join(f"step_{n}()" for n in range(1, 13))
+    examples = (
+        CodeExample("python", f"\n{long_python}\n"),
+        CodeExample("ts", "    stepOne();\n    stepTwo();"),
+    )
+    assert suggested_fix(examples, "typescript") == CodeExample(
+        "ts", "stepOne();\nstepTwo();"
+    )
+    fix = suggested_fix(examples, "java")
+    assert fix is not None
+    assert fix.language == "python"
+    assert fix.code.split("\n") == [f"step_{n}()" for n in range(1, 8)] + [TRIM_MARK]
+    assert suggested_fix((), "python") is None
 
 
 def test_only_should_violations_exit_0(repo, capsys):

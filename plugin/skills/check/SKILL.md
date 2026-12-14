@@ -1,6 +1,6 @@
 ---
-description: Check the current change (the branch against its base, plus uncommitted and new files) against the repository's coding rules in .codetenet/rules/, with regex and AI, and show a verified report. Use when the developer wants their change checked against the company's or project's coding rules before opening a pull request.
-argument-hint: "[--no-fix | --fix-all] [--base REF]"
+description: Check the current change (the branch against its base, plus uncommitted and new files) against the repository's coding rules in .codetenet/rules/, with regex and AI, and show a verified report with a suggested fix for each finding. It changes no code. Use when the developer wants their change checked against the company's or project's coding rules before opening a pull request.
+argument-hint: "[--base REF]"
 allowed-tools:
   - Bash(codetenet *)
   - Read
@@ -10,12 +10,12 @@ allowed-tools:
 
 # CodeTenet check
 
-Check the developer's change against the coding rules of this repository. The `codetenet` command does all the checking work: it finds the change, selects the rules, runs the regex rules, writes the AI batches and verifies every AI finding. Your part is to run its commands, judge the batches it writes, and show the result. Don't decide yourself which files or rules to check, and don't add, drop or change findings outside the steps below.
+Check the developer's change against the coding rules of this repository. The `codetenet` command does all the checking work: it finds the change, selects the rules, runs the regex rules, writes the AI batches, verifies every AI finding and gives each finding a suggested fix from its rule. Your part is to run its commands, judge the batches it writes, and show the result. Don't decide yourself which files or rules to check, and don't add, drop or change findings outside the steps below.
+
+This skill reports and suggests; it never changes the developer's code. Don't edit, create or delete any file other than the findings files in the run folder, don't run git, and don't commit or push.
 
 Arguments: `$ARGUMENTS`
 
-- `--no-fix`: show the report and stop.
-- `--fix-all`: the developer approves every fix in advance.
 - `--base REF`: compare with this branch or commit instead of the default base.
 
 Run every `codetenet` command on its own, from the current folder: no `cd`, no `&&`, no pipes.
@@ -56,16 +56,19 @@ Run `codetenet verify --run-dir <run folder>`.
 - Exit code 0 means no `must` violations; exit code 1 means at least one. Both are normal results.
 - Exit code 2 means an error. If the message names a findings file that is missing or not in the answer format, fix that file (judge its batch again if needed, or correct its JSON to the batch's answer format) and run `verify` again. Try this at most twice; then show the error and stop.
 
-The verified report is also saved as `report.json` in the run folder. Show it to the developer:
+The verified report is also saved as `report.json` in the run folder; read it with the Read tool for each finding's details. Show the report to the developer:
 
 - grouped by file, with each file's `must` findings before its `should` findings, and the files with `must` findings first;
-- for each finding: the line, the severity, the rule ID and title, the quoted code, and the explanation for AI findings;
+- each finding numbered, 1, 2, 3 and on, in the order you show them, across all files;
+- for each finding: its number, the line, the severity, the rule ID and title, the quoted code, the explanation for AI findings, and the suggested fix: the `suggested_fix` code from `report.json`, as a code block tagged with its `language`. Show the suggested fix exactly as the report gives it; don't write your own fix or adapt it to the code;
 - then the summary line, the allowed exceptions with their reasons, and the dropped findings with their reasons, as `verify` printed them.
 
-Show only findings that `verify` reported. If it reported none, say the change follows every rule that applies to it.
+Show only findings that `verify` reported. If it reported none, say the change follows every rule that applies to it, and stop.
 
-## 5. Next
+## 5. End
 
-With `--no-fix`, stop here.
+After the report, add this one line and stop:
 
-Without it, stop here as well: this skill doesn't apply fixes yet.
+> You can ask me to fix any of these findings by number, for example "fix 1 and 3".
+
+Don't fix anything, don't offer other next steps, and don't change any file. The developer decides what to fix, after this skill has ended.

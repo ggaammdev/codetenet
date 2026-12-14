@@ -3,7 +3,8 @@
 Each regex rule that applies to a changed file is run with ``re.search`` on
 every changed line of that file, case-sensitive. Lines longer than
 ``MAX_LINE_CHARS`` characters are skipped. A match gives one finding per rule
-and line, with the line as the quote.
+and line, with the line as the quote and the rule's Do example as the
+suggested fix.
 """
 
 import re
@@ -11,10 +12,10 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from codetenet.change.files import read_lines
-from codetenet.checking.report import CheckScope, Report, make_report
+from codetenet.checking.report import CheckScope, Report, make_report, suggested_fix
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.errors import CodeTenetError
-from codetenet.model import Change, Finding, Rule
+from codetenet.model import Change, ChangedFile, Finding, Rule
 from codetenet.rules.select import FileRules, Selection
 
 MAX_LINE_CHARS = 2000
@@ -52,7 +53,7 @@ def regex_findings(root: Path, selection: Iterable[FileRules]) -> list[Finding]:
         for first, last in file_rules.file.changed_lines:
             for number in range(first, min(last, len(lines)) + 1):
                 findings += _line_findings(
-                    file_rules.file.path, number, lines[number - 1], rules, patterns
+                    file_rules.file, number, lines[number - 1], rules, patterns
                 )
     return findings
 
@@ -76,7 +77,7 @@ def regex_report(change: Change, selection: Selection) -> Report:
 
 
 def _line_findings(
-    path: str,
+    file: ChangedFile,
     number: int,
     text: str,
     rules: list[Rule],
@@ -90,9 +91,10 @@ def _line_findings(
             title=rule.title,
             severity=rule.severity,
             source="regex",
-            file=path,
+            file=file.path,
             line=number,
             quote=text.strip(),
+            suggested_fix=suggested_fix(rule.do_examples, file.language),
         )
         for rule in rules
         if patterns[rule.id].search(text)

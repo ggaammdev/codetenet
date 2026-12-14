@@ -23,15 +23,19 @@ def test_marketplace_lists_the_plugin_folder():
     assert plugin["version"] == __version__
 
 
-def test_check_skill_runs_only_codetenet_commands():
+def test_check_skill_runs_only_codetenet_commands_and_edits_no_code():
     text = (ROOT / "plugin" / "skills" / "check" / "SKILL.md").read_text(
         encoding="utf-8"
     )
     header = yaml.safe_load(text.split("---")[1])
     assert header["description"]
-    assert "--no-fix" in header["argument-hint"]
+    assert header["argument-hint"] == "[--base REF]"
+    assert "--no-fix" not in text
+    assert "--fix-all" not in text
     bash_tools = [t for t in header["allowed-tools"] if t.startswith("Bash")]
     assert bash_tools == ["Bash(codetenet *)"]
+    assert "Edit" not in header["allowed-tools"]
     assert "shell" not in header
     for command in ("codetenet --version", "codetenet prepare", "codetenet verify"):
         assert command in text
+    assert "suggested_fix" in text

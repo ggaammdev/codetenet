@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from codetenet.errors import CodeTenetError
+from codetenet.model import CodeExample
 from codetenet.rules.loader import find_rules_dir, load_rule_file, load_rules
 
 REGEX_RULE = """\
@@ -88,9 +89,13 @@ def test_regex_rule_loads(tmp_path):
     assert rule.exclude == ("src/scripts/**",)
     assert rule.statement == "Use `logger` from `app.logging` for all output."
     assert rule.why == "Prints don't reach the log system in production."
-    assert rule.dont_examples == ('print("payment failed", order_id)',)
+    assert rule.dont_examples == (
+        CodeExample("python", 'print("payment failed", order_id)'),
+    )
     assert rule.do_examples == (
-        'logger.error("payment failed", extra={"order_id": order_id})',
+        CodeExample(
+            "python", 'logger.error("payment failed", extra={"order_id": order_id})'
+        ),
     )
     assert rule.source_path == path
 
@@ -105,10 +110,15 @@ def test_ai_rule_loads(tmp_path):
     assert rule.pattern is None
     assert rule.languages == rule.paths == rule.exclude == ()
     assert rule.dont_examples == (
-        "## a comment that looks like a heading\n"
-        'rows = db.execute("SELECT * FROM orders")',
+        CodeExample(
+            "python",
+            "## a comment that looks like a heading\n"
+            'rows = db.execute("SELECT * FROM orders")',
+        ),
     )
-    assert rule.do_examples == ("rows = orders_repository.list_open()",)
+    assert rule.do_examples == (
+        CodeExample("python", "rows = orders_repository.list_open()"),
+    )
 
 
 @pytest.mark.parametrize(

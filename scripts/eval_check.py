@@ -93,9 +93,9 @@ def rule_markdown(rule: Rule) -> str:
         scope.append(f"Not in: {', '.join(rule.exclude)}.")
     parts = [f"## {rule.id}: {rule.title}", " ".join(scope), rule.statement]
     parts += ["### Why", rule.why, "### Don't"]
-    parts += [f"```\n{example}\n```" for example in rule.dont_examples]
+    parts += [f"```\n{example.code}\n```" for example in rule.dont_examples]
     parts.append("### Do")
-    parts += [f"```\n{example}\n```" for example in rule.do_examples]
+    parts += [f"```\n{example.code}\n```" for example in rule.do_examples]
     return "\n\n".join(parts)
 
 

@@ -17,7 +17,7 @@ from codetenet.checking.batches import (
     split_ranges,
 )
 from codetenet.cli import main
-from codetenet.model import ChangedFile, Rule
+from codetenet.model import ChangedFile, CodeExample, Rule
 
 
 def ai_rule(rule_id: str) -> Rule:
@@ -31,8 +31,8 @@ def ai_rule(rule_id: str) -> Rule:
         pattern=None,
         statement="Statement.",
         why="Reason.",
-        dont_examples=("bad()",),
-        do_examples=("good()",),
+        dont_examples=(CodeExample("python", "bad()"),),
+        do_examples=(CodeExample("python", "good()"),),
         source_path=Path(f"{rule_id}.md"),
     )
 

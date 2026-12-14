@@ -2,14 +2,23 @@
 
 The same report serves ``codetenet check`` (regex findings only) and the
 final report of ``codetenet verify`` (regex and verified AI findings). It is
-shown as text, grouped by file, or as JSON with the same content.
+shown as text, grouped by file, or as JSON with the same content. Each
+finding carries a suggested fix: one of its rule's Do examples, trimmed.
+CodeTenet only shows it; it never changes the developer's code.
 """
 
-from collections.abc import Iterable, Mapping
+import textwrap
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from codetenet.checking.suppress import AllowedException, IgnoredAllow, Suppression
-from codetenet.model import SEVERITIES, Finding
+from codetenet.model import LANGUAGE_EXTENSIONS, SEVERITIES, CodeExample, Finding
+
+SUGGESTED_FIX_MAX_LINES = 8
+"""A suggested fix shows at most this many lines, the trim mark included."""
+
+TRIM_MARK = "\u2026"
+"""The last line of a suggested fix that was cut short: an ellipsis."""
 
 
 @dataclass(frozen=True)
@@ -79,6 +88,47 @@ def make_report(
     )
 
 
+def suggested_fix(
+    examples: Sequence[CodeExample], language: str | None
+) -> CodeExample | None:
+    """Return the Do example to show as a finding's fix, trimmed for the report.
+
+    ``examples`` are the rule's Do examples and ``language`` the language ID
+    of the finding's file. The first example whose language tag names that
+    language (its ID, or one of its extensions without the dot) is chosen,
+    else the first example. Blank lines at either end and common indentation
+    are removed, and an example longer than ``SUGGESTED_FIX_MAX_LINES`` lines
+    keeps its first lines and ends with ``TRIM_MARK``.
+    """
+    if not examples:
+        return None
+    chosen = next(
+        (
+            example
+            for example in examples
+            if language is not None and _tag_language(example.language) == language
+        ),
+        examples[0],
+    )
+    lines = textwrap.dedent(chosen.code).strip("\n").split("\n")
+    if len(lines) > SUGGESTED_FIX_MAX_LINES:
+        lines = [*lines[: SUGGESTED_FIX_MAX_LINES - 1], TRIM_MARK]
+    return CodeExample(language=chosen.language, code="\n".join(lines))
+
+
+def _tag_language(tag: str) -> str | None:
+    tag = tag.casefold()
+    for language, extensions in LANGUAGE_EXTENSIONS.items():
+        if tag == language or f".{tag}" in extensions:
+            return language
+    return None
+
+
+def example_json(example: CodeExample) -> dict[str, str]:
+    """Return a code example as it appears in JSON files."""
+    return {"language": example.language, "code": example.code}
+
+
 def _position(finding: Finding) -> tuple[str, int, str]:
     return finding.file, finding.line, finding.rule_id
 
@@ -101,6 +151,11 @@ def finding_json(finding: Finding) -> dict[str, object]:
         "line": finding.line,
         "quote": finding.quote,
         "explanation": finding.explanation,
+        "suggested_fix": (
+            None
+            if finding.suggested_fix is None
+            else example_json(finding.suggested_fix)
+        ),
     }
 
 
@@ -142,18 +197,29 @@ def report_text(report: Report) -> list[str]:
         if finding.file != current:
             current = finding.file
             lines += ["", finding.file] if lines else [finding.file]
-        lines.append(
-            f"  {finding.line:>5}  {finding.severity:<6}  {finding.rule_id}  "
-            f"{finding.title}"
-        )
-        lines.append(f"         {finding.quote}")
-        if finding.explanation:
-            lines.append(f"         {finding.explanation}")
+        lines += _finding_lines(finding)
     lines += _allowed_lines(report)
     lines += _ignored_lines(report)
     if lines:
         lines.append("")
     lines.append(summary_line(report))
+    return lines
+
+
+def _finding_lines(finding: Finding) -> list[str]:
+    lines = [
+        f"  {finding.line:>5}  {finding.severity:<6}  {finding.rule_id}  "
+        f"{finding.title}",
+        f"         {finding.quote}",
+    ]
+    if finding.explanation:
+        lines.append(f"         {finding.explanation}")
+    if finding.suggested_fix is not None:
+        lines.append("         Suggested fix:")
+        lines += [
+            f"           {line}" if line.strip() else ""
+            for line in finding.suggested_fix.code.split("\n")
+        ]
     return lines
 
 
