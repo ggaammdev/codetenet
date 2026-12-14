@@ -54,6 +54,30 @@ uv run python scripts/check_module_length.py # at most 400 lines per module
 uv run pytest                                # smoke tests
 ```
 
+## The self-check
+
+CodeTenet checks its own code with its own rules. They live in `.codetenet/rules/` and turn the architecture rules below that only a review can check into CodeTenet rules: skills hold no checking logic, AI findings reach a report only through `checking/verify.py`, error messages say what to do, errors never turn into an empty result, and paths and checked files are handled the same way on every system. Two of them are regex rules; the others are AI rules.
+
+```sh
+uv run codetenet rules lint            # the rule files are valid
+uv run codetenet check --base HEAD     # regex rules on your uncommitted changes and new files
+uv run codetenet check --base HEAD~1   # regex rules on the last commit, plus anything uncommitted
+```
+
+CI runs `codetenet rules lint` and `codetenet check --base HEAD~1` on every push, so the pushed commit must break no regex rule. When a push holds several commits, only the last one is checked.
+
+The AI rules need Claude Code. Load the plugin in this repository and run the check skill with the same `--base` choices, before you commit (`--base HEAD`) or right after (`--base HEAD~1`):
+
+```sh
+claude --plugin-dir ./plugin
+```
+
+```text
+/codetenet:check --base HEAD
+```
+
+Fix what the report finds. If a finding is wrong, improve the rule's statement or examples rather than bending the code, or, when the code has a good reason to break the rule, mark the line with a `codetenet: allow <rule-id> <reason>` comment.
+
 ## Architecture rules in short
 
 - The engine in `src/codetenet/` never calls an AI model or the network.
