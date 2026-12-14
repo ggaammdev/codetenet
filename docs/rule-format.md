@@ -2,6 +2,8 @@
 
 A CodeTenet rule is one Markdown file: a short statement, the reason for it, and a pair of examples, one that breaks the rule ("Don't") and one that follows it ("Do"). The examples tell the checker what to look for and the developer what a fix looks like.
 
+This page describes the format. [writing-rules.md](writing-rules.md) explains how to write a good rule, when to use a regex, and how to have rules proposed from your code.
+
 ## Where rules live
 
 Rules live in the repository they apply to, under `.codetenet/rules/`, one file per rule:
@@ -93,7 +95,7 @@ Give each code block a language tag, such as ` ```python ` or ` ```ts `. The rep
 
 **Regex rules** have a `pattern`. CodeTenet runs Python's `re.search` on each changed line, case-sensitively, and reports every line that matches. Regex rules are fast, free, and give the same answer every time, so use one whenever a regex can really decide the rule. Put the pattern in single quotes so YAML leaves backslashes alone. The pattern should match at least one line of every Don't example and no line of any Do example.
 
-**AI rules** have no `pattern`. Claude reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgement, such as architecture, naming or error handling.
+**AI rules** have no `pattern`. Claude reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgement, such as architecture, naming or error handling. [writing-rules.md](writing-rules.md#regex-or-ai) has more on choosing between the two.
 
 ## Example: a regex rule
 

@@ -1,22 +1,100 @@
 # CodeTenet
 
-CodeTenet checks your change against your company's coding rules before you open a pull request, and lists what breaks them with a suggested fix for each finding. It never changes your code.
+CodeTenet checks your change against your company's coding rules before you open a pull request. Each rule is a small Markdown file in your repository with a "Do" and a "Don't" example: rules with a regex pattern are checked by the `codetenet` engine, and the others are judged by Claude in Claude Code and then verified by the engine against your code. The report lists every finding with the rule's Do example as the suggested fix, and CodeTenet never changes your code.
 
-- **Rules live in your repository** under `.codetenet/rules/`, one Markdown file per rule, each with a "Do" and a "Don't" example.
-- **Two kinds of rules.** A rule with a regex pattern is checked by regex: fast, free and repeatable. A rule without one is judged by AI in Claude Code.
-- **Only your change is checked:** everything on your branch that differs from the base branch, including uncommitted and new files.
-- **The engine makes no AI or network calls.** It prepares batches for Claude Code to judge, then verifies every AI finding against your code.
-- **Languages:** Python, TypeScript and JavaScript, and Java. The checked code is read as text, never compiled or run.
+## A rule and a report
 
-## Requirements
+A rule is one file under `.codetenet/rules/`. This one, from the demo, is judged by AI because it has no `pattern` (shortened here):
 
-- Python 3.12 or later
-- git
-- Claude Code, for AI-judged rules
+````markdown
+---
+id: logging/no-personal-data
+title: No personal data in logs
+severity: must
+languages: [python, typescript, javascript, java]
+---
 
-## Development
+Log messages and log fields never contain personal data of customers. Identify customers by their internal ID instead.
 
-See [docs/dev.md](docs/dev.md).
+## Why
+
+Logs are copied to many systems, kept for a long time and read by many people.
+
+## Don't
+
+```python
+logger.info("refund requested by %s", customer.email)
+```
+
+## Do
+
+```python
+logger.info("refund requested", extra={"customer_id": customer.id})
+```
+````
+
+The report, for one file of the change (an excerpt of the demo's report; the second finding comes from the regex rule `python/no-print`):
+
+```text
+services/orders-py/app/services/refunds.py
+     54  must    logging/no-personal-data  No personal data in logs
+         logger.info("refund requested by %s for order %s", customer.email, order.id)
+         The log message contains the customer's email address instead of an internal ID.
+         Suggested fix:
+           logger.info("refund requested", extra={"customer_id": customer.id})
+     76  must    python/no-print  Use the logger, never print
+         print(f"refund {refund.id} paid out for order {order.id}")
+         Suggested fix:
+           logger.info("order cancelled", extra={"order_id": order.id})
+
+42 finding(s) in 14 file(s): 28 must, 14 should. 42 of 42 changed file(s) checked against 12 rule(s). 3 allowed exception(s).
+```
+
+Every finding names the rule, the file and the line, and quotes the code. The engine drops any AI finding whose quote is not on a changed line of your code.
+
+## Install
+
+You need Python 3.12 or later, git, and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later.
+
+Install the engine, the `codetenet` command:
+
+```sh
+uv tool install codetenet
+# or
+pipx install codetenet
+```
+
+Install the Claude Code plugin with its two skills:
+
+```sh
+claude plugin marketplace add <owner>/codetenet
+claude plugin install codetenet@codetenet
+```
+
+## Use it
+
+In Claude Code, in your repository:
+
+- **`/codetenet:check [--base REF]`** checks your change: everything on your branch that differs from the base branch, including uncommitted and new files. It shows the verified report with a suggested fix for each finding, and changes no code. You can then ask Claude to fix findings by number.
+- **`/codetenet:propose-rules [--draft-only]`** reads your repository's code and drafts rules for the conventions it already follows into `.codetenet/proposed/`, each with evidence, for you to accept, edit or reject.
+
+The engine also works without Claude, for the regex rules:
+
+```sh
+codetenet rules lint     # are the rule files valid?
+codetenet rules list     # the rules, with severity, kind (regex or AI) and scope
+codetenet check          # regex rules on your change; exit code 1 on a "must" violation
+```
+
+The checked code is read as text, never compiled or run. Supported languages: Python, TypeScript, JavaScript and Java.
+
+## Documentation
+
+- [The five-minute demo](docs/demo.md): build the demo repository and check it.
+- [Writing rules](docs/writing-rules.md): good rules, regex or AI, examples, allowed exceptions, rule proposals.
+- [Rule format](docs/rule-format.md): the rule file, field by field.
+- [How it works](docs/how-it-works.md): the flow of a check, the safeguards against false findings, measured accuracy and privacy.
+- [Development](docs/dev.md): working on CodeTenet itself.
 
 ## License
 

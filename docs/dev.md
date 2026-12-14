@@ -28,7 +28,7 @@ claude --plugin-dir /path/to/codetenet/plugin
 
 Then type `/codetenet:check` (add `--base REF` to compare with another branch). The skill shows the verified report, with a suggested fix for each finding, and changes no code; you can then ask Claude to fix findings by number. After editing a skill, run `/reload-plugins` in the session.
 
-Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. Sub-agents read the survey's sample, one part file each. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line.
+Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. Sub-agents read the survey's sample, one part file each. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line. [writing-rules.md](writing-rules.md) explains the proposals for users.
 
 Validate the plugin and the marketplace from the project root:
 
@@ -36,7 +36,7 @@ Validate the plugin and the marketplace from the project root:
 claude plugin validate . --strict
 ```
 
-To try the check on the demo, build the demo repository and start Claude Code in it:
+To try the check on the demo, build the demo repository and start Claude Code in it; [demo.md](demo.md) walks through it with the expected output:
 
 ```sh
 uv run python scripts/make_demo_repo.py   # builds build/demo-repo/
@@ -81,6 +81,8 @@ claude --plugin-dir ./plugin
 Fix what the report finds. If a finding is wrong, improve the rule's statement or examples rather than bending the code, or, when the code has a good reason to break the rule, mark the line with a `codetenet: allow <rule-id> <reason>` comment.
 
 ## Architecture rules in short
+
+[how-it-works.md](how-it-works.md) describes the flow of a check and its safeguards for users.
 
 - The engine in `src/codetenet/` never calls an AI model or the network.
 - Layers, top to bottom: `cli` -> `checking`, `proposing` -> `rules`, `change` -> `model` -> `errors`. Import only from layers below.
