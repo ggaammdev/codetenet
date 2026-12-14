@@ -36,3 +36,37 @@ class Rule:
     def kind(self) -> str:
         """``regex`` for a rule with a pattern, ``ai`` for one without."""
         return "regex" if self.pattern is not None else "ai"
+
+
+@dataclass(frozen=True)
+class ChangedFile:
+    """A text file in the change, with the lines the developer changed.
+
+    ``path`` is relative to the repository root, with forward slashes.
+    ``language`` is a key of ``LANGUAGE_EXTENSIONS``, or ``None`` for other text
+    files. ``changed_lines`` holds sorted, non-overlapping, inclusive ranges of
+    1-based line numbers in the file as it is now.
+    """
+
+    path: str
+    language: str | None
+    changed_lines: tuple[tuple[int, int], ...]
+
+    def is_changed(self, line: int) -> bool:
+        """Return whether ``line`` (1-based) is a changed line."""
+        return any(first <= line <= last for first, last in self.changed_lines)
+
+
+@dataclass(frozen=True)
+class Change:
+    """The developer's change: the files and lines to check.
+
+    ``base`` is the base reference and ``merge_base`` the commit the change is
+    compared with; both are ``None`` with ``--paths``, where every line counts
+    as changed.
+    """
+
+    root: Path
+    base: str | None
+    merge_base: str | None
+    files: tuple[ChangedFile, ...]

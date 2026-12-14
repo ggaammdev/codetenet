@@ -136,8 +136,6 @@ type = "forbidden"
 source_modules = ["codetenet"]
 forbidden_modules = ["subprocess"]
 ignore_imports = ["codetenet.change.git -> subprocess"]
-# Quiet until change/git.py runs git (and so imports subprocess).
-unmatched_ignore_imports_alerting = "none"
 
 [dependency-groups]
 dev = [
