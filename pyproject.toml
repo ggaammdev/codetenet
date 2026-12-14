@@ -27,8 +27,8 @@ packages = ["src/codetenet"]
 
 [tool.hatch.build.targets.sdist]
 # Only the package goes in, plus the files hatchling always adds (pyproject.toml,
-# README.md, LICENSE): no internal files, demo/ or tests/. The release workflow
-# checks this with scripts/check_dist.py.
+# README.md, LICENSE, .gitignore): no internal files, demo/ or tests/. The release
+# workflow checks this with scripts/check_dist.py.
 only-include = ["src/codetenet"]
 
 [tool.pytest.ini_options]

@@ -53,7 +53,8 @@ class CheckScope:
     ``--paths``). ``files_checked`` counts the changed files and
     ``rules_checked`` the rules that applied to at least one of them.
     ``files_without_rules`` lists the changed files that none of the checked
-    rules applied to, in the change's order.
+    rules applied to, as ``paths_without_rules`` orders them: files in a
+    supported language first, each group by path.
     """
 
     base: str | None
@@ -247,7 +248,9 @@ def report_text(report: Report) -> list[str]:
     if lines:
         lines.append("")
     lines.append(summary_line(report))
-    return lines
+    # Each section after the findings starts with a blank line; without
+    # findings, the report must not start with one.
+    return lines[1:] if lines[0] == "" else lines
 
 
 def _finding_lines(finding: Finding) -> list[str]:

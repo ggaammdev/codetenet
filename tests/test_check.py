@@ -137,7 +137,7 @@ def test_report_lists_the_changed_files_no_rule_was_checked_on(repo, capsys):
     assert report["files_without_rules"] == ["README.md"]
     main(["check"])
     text = capsys.readouterr().out
-    assert "No rule was checked on 1 changed file(s):\n  README.md\n" in text
+    assert text.startswith("No rule was checked on 1 changed file(s):\n  README.md\n")
     assert (
         "No violations found. 1 of 2 changed file(s) checked against 1 rule(s)." in text
     )
