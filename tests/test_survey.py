@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,14 @@ import pytest
 from codetenet.cli import main
 from codetenet.proposing.inventory import existing_rules
 from codetenet.proposing.lint_settings import find_settings
-from codetenet.proposing.sample import MAX_SAMPLE_FILES
+from codetenet.proposing.sample import (
+    MAX_SAMPLE_FILES,
+    PART_MAX_LINES,
+    SECONDARY_SHARE,
+    SourceFile,
+    choose_sample,
+    plan_parts,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO_BASE = ROOT / "demo" / "base"
@@ -39,9 +47,19 @@ def survey(capsys: pytest.CaptureFixture[str]) -> tuple[dict, str]:
     return summary, text
 
 
-def sampled_paths(text: str) -> list[str]:
-    sample = text.split("\n## Sample files\n", 1)[1]
-    return re.findall(r"^### (\S+)$", sample, flags=re.MULTILINE)
+def part_texts(summary: dict) -> list[str]:
+    return [
+        Path(part["path"]).read_text(encoding="utf-8")
+        for part in summary["sample_parts"]
+    ]
+
+
+def sampled_paths(summary: dict) -> list[str]:
+    return [
+        path
+        for text in part_texts(summary)
+        for path in re.findall(r"^### (\S+)$", text, flags=re.MULTILINE)
+    ]
 
 
 def test_survey_counts_the_three_languages_and_lists_the_services(demo, capsys):
@@ -64,15 +82,64 @@ def test_survey_counts_the_three_languages_and_lists_the_services(demo, capsys):
 
 
 def test_sample_is_at_most_30_files_and_the_same_every_run(demo, capsys):
-    _, first = survey(capsys)
-    _, second = survey(capsys)
-    paths = sampled_paths(first)
-    assert 0 < len(paths) <= MAX_SAMPLE_FILES
-    assert sampled_paths(second) == paths
+    first_summary, first = survey(capsys)
+    second_summary, second = survey(capsys)
+    paths = sampled_paths(first_summary)
+    assert 0 < len(paths) == len(set(paths)) == first_summary["sample_files"]
+    assert len(paths) <= MAX_SAMPLE_FILES
     assert second == first
+    assert part_texts(second_summary) == part_texts(first_summary)
     assert {Path(path).suffix for path in paths} == set(EXTENSIONS)
-    numbered = first.split("### services/orders-py/app/api/orders.py\n", 1)[1]
-    assert re.search(r"^ 1 \| \S", numbered, flags=re.MULTILINE)
+    for part in first_summary["sample_parts"]:
+        assert Path(part["path"]).parent == Path(first_summary["run_dir"])
+        assert f"| `{part['file']}` | {part['language']} | {part['files']} |" in first
+        assert 0 < part["lines"] <= PART_MAX_LINES
+    assert "\n### " not in first
+    orders = "### services/orders-py/app/api/orders.py\n"
+    numbered = next(text for text in part_texts(first_summary) if orders in text)
+    assert re.search(r"^ 1 \| \S", numbered.split(orders, 1)[1], flags=re.MULTILINE)
+
+
+def sources(folder: str, count: int, language: str = "python") -> list[SourceFile]:
+    extension = {"python": "py", "java": "java"}[language]
+    return [
+        SourceFile(f"{folder}/m{n:02d}/f{n:02d}.{extension}", language, 40 + n * 13)
+        for n in range(count)
+    ]
+
+
+def test_sample_is_weighted_by_top_level_folder_and_deterministic():
+    repo = [
+        *sources("pkg", 100),
+        *sources("docker", 3),
+        *sources("scripts", 12),
+        *sources("tests", 20),
+        SourceFile("setup.py", "python", 30),
+    ]
+    sample = choose_sample(repo)
+    assert choose_sample(list(reversed(repo))) == sample
+    by_folder = Counter(source.path.split("/")[0] for source in sample)
+    assert len(sample) == MAX_SAMPLE_FILES
+    assert by_folder["pkg"] >= 0.7 * len(sample)
+    assert by_folder["scripts"] + by_folder["tests"] <= len(sample) // SECONDARY_SHARE
+    assert by_folder["docker"] <= 1
+
+
+def test_parts_respect_the_limit_and_hold_every_sample_file_once():
+    sample = choose_sample(
+        [*sources("svc", 40), *sources("api", 25, "java"), *sources("lib", 2)]
+    )
+    parts = plan_parts(sample)
+    assert plan_parts(list(reversed(sample))) == parts
+    assert [part.file_name for part in parts] == [
+        f"sample-{n:02d}.md" for n in range(1, len(parts) + 1)
+    ]
+    held = [source for part in parts for source in part.files]
+    assert sorted(held, key=lambda s: s.path) == sorted(sample, key=lambda s: s.path)
+    assert len(parts) > 2
+    for part in parts:
+        assert part.lines <= PART_MAX_LINES
+        assert {source.language for source in part.files} == {part.language}
 
 
 def test_settings_are_read_and_broken_files_are_listed(tmp_path):

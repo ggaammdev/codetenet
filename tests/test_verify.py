@@ -101,6 +101,7 @@ def run_dir(tmp_path, monkeypatch, capsys) -> Path:
     git(repo, "commit", "--quiet", "--no-verify", "-m", "base")
     git(repo, "checkout", "--quiet", "-b", "feature")
     write(repo / "app.py", CHANGE)
+    write(repo / "notes.md", ["# Notes"])
     monkeypatch.chdir(repo)
     assert main(["prepare", "--json"]) == 0
     return Path(json.loads(capsys.readouterr().out)["run_dir"])
@@ -146,9 +147,13 @@ def test_correct_finding_is_kept_and_merged_with_regex(run_dir, capsys):
     for finding in report["findings"]:
         assert finding["suggested_fix"] == {"language": "python", "code": "good()"}
     assert report["summary"]["dropped"] == {}
+    assert report["summary"]["files_with_rules"] == 1
+    assert report["files_without_rules"] == ["notes.md"]
     assert main(["verify", "--run-dir", str(run_dir)]) == 1
     text = capsys.readouterr().out
     assert "1 must, 1 should" in text
+    assert "No rule was checked on 1 changed file(s):\n  notes.md\n" in text
+    assert "1 of 2 changed file(s) checked against 2 rule(s)." in text
     assert text.count("         Suggested fix:\n           good()\n") == 2
 
 

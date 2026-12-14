@@ -55,14 +55,17 @@ def test_propose_rules_skill_runs_only_codetenet_commands():
         "Edit",
         "Glob",
         "Grep",
+        "Agent",
     ]
     assert "shell" not in header
     for command in (
         "codetenet survey",
+        "sample-01.md",
         "codetenet rules lint --rules-dir",
         "codetenet check --paths",
         "codetenet rules accept",
         "codetenet rules reject",
         "## Evidence",
+        "Switch on these linter rules",
     ):
         assert command in text

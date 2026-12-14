@@ -12,7 +12,13 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from codetenet.change.files import read_lines
-from codetenet.checking.report import CheckScope, Report, make_report, suggested_fix
+from codetenet.checking.report import (
+    CheckScope,
+    Report,
+    make_report,
+    paths_without_rules,
+    suggested_fix,
+)
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, ChangedFile, Finding, Rule
@@ -80,6 +86,7 @@ def regex_report(change: Change, selection: Selection) -> Report:
         merge_base=change.merge_base,
         files_checked=len(change.files),
         rules_checked=len(frozenset().union(*(ids for _file, ids in checked))),
+        files_without_rules=paths_without_rules(checked),
     )
     return make_report(scope, apply_allowed_exceptions(change.root, checked, findings))
 

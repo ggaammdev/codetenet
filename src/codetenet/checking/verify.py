@@ -43,6 +43,7 @@ from codetenet.checking.report import (
     CheckScope,
     Report,
     make_report,
+    paths_without_rules,
     report_json,
     suggested_fix,
 )
@@ -219,13 +220,14 @@ def verify_run(run_dir: Path) -> Report:
     regex = load_regex_findings(run)
     ai, dropped = verify_answers(run)
     merged = merge_findings(regex, ai, dropped)
+    checked = [(file, run.file_rules[path]) for path, file in run.files.items()]
     scope = CheckScope(
         base=run.base,
         merge_base=run.merge_base,
         files_checked=len(run.files),
         rules_checked=len(run.rules),
+        files_without_rules=paths_without_rules(checked),
     )
-    checked = [(file, run.file_rules[path]) for path, file in run.files.items()]
     report = make_report(
         scope,
         apply_allowed_exceptions(run.root, checked, merged),

@@ -1,4 +1,4 @@
-"""Choose the sample of source files a survey shows.
+"""Choose the sample of source files a survey shows, and split it into parts.
 
 The sample holds at most ``MAX_SAMPLE_FILES`` files, spread over languages and
 folders, and is chosen without randomness: the same repository always gives
@@ -7,15 +7,25 @@ the same sample.
 - Files under ``MIN_SAMPLE_LINES`` lines are left out; they show little.
 - Each language gets a share in proportion to its files, and at least
   ``MIN_PER_LANGUAGE`` when it has that many.
-- Within a language, at most one file in ``TEST_SHARE`` is a test file, so
-  that tests don't crowd out the code the rules are mostly about.
-- Within a language, files are taken in turn from each folder at every level
-  of the tree, larger folders first, and the largest files of a folder first.
+- Within a language, test files and command-line scripts (files in a
+  ``SCRIPT_FOLDERS`` folder) together take at most one place in
+  ``SECONDARY_SHARE``, so that they don't crowd out the code the rules are
+  mostly about.
+- The places of the code, and those of the tests and scripts, are split over
+  the top-level folders in proportion to their files, so a big main package
+  gets most of the sample. Within a top-level folder, files are taken in turn
+  from each folder at every level of the tree, larger folders first, and the
+  largest files of a folder first.
+
+The sample is then split into parts of whole files, one language each,
+grouped by folder and at most ``PART_MAX_LINES`` lines shown, so each part can
+be read on its own.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import PurePosixPath
 
 MAX_SAMPLE_FILES = 30
@@ -23,14 +33,21 @@ MAX_SAMPLE_LINES = 300
 """A sampled file longer than this shows only its first lines."""
 MIN_SAMPLE_LINES = 10
 MIN_PER_LANGUAGE = 3
-TEST_SHARE = 5
+SECONDARY_SHARE = 5
+"""Test files and scripts take at most one place in this many of a language."""
+PART_MAX_LINES = 1500
+"""A part of the sample shows at most this many lines of code."""
+PART_FILE = "sample-{number:02d}.md"
 
 TEST_FOLDERS = frozenset({"test", "tests", "__tests__", "spec", "specs", "testing"})
+SCRIPT_FOLDERS = frozenset({"scripts", "script", "bin"})
+"""Folders, at any level, whose files are treated as command-line scripts."""
 _TEST_NAME_RE = re.compile(
     r"^test_.*\.py$|_test\.py$|^conftest\.py$"
     r"|\.(test|spec)\.[cm]?[jt]sx?$"
     r"|(Test|Tests|IT)\.java$"
 )
+_ROOT_AREA = ""
 
 
 @dataclass(frozen=True)
@@ -42,6 +59,40 @@ class SourceFile:
     language: str
     lines: int
 
+    @property
+    def shown_lines(self) -> int:
+        """The number of lines the sample shows of this file."""
+        return min(self.lines, MAX_SAMPLE_LINES)
+
+    @property
+    def folder(self) -> str:
+        """The folder that holds the file, ``.`` for the repository root."""
+        return PurePosixPath(self.path).parent.as_posix()
+
+
+@dataclass(frozen=True)
+class SamplePart:
+    """A part of the sample: whole files of one language, in folder order."""
+
+    number: int
+    language: str
+    files: tuple[SourceFile, ...]
+
+    @property
+    def file_name(self) -> str:
+        """The part's file name in the run folder, such as ``sample-01.md``."""
+        return PART_FILE.format(number=self.number)
+
+    @property
+    def lines(self) -> int:
+        """The number of code lines the part shows."""
+        return _shown(self.files)
+
+    @property
+    def folders(self) -> tuple[str, ...]:
+        """The folders of the part's files, in order, each once."""
+        return tuple(dict.fromkeys(source.folder for source in self.files))
+
 
 def is_test_file(path: str) -> bool:
     """Return whether ``path`` looks like a test file, by its folders or name."""
@@ -50,10 +101,17 @@ def is_test_file(path: str) -> bool:
     return in_test_folder or _TEST_NAME_RE.search(pure.name) is not None
 
 
+def is_script_file(path: str) -> bool:
+    """Return whether ``path`` is in a folder of command-line scripts."""
+    return any(
+        part.lower() in SCRIPT_FOLDERS for part in PurePosixPath(path).parts[:-1]
+    )
+
+
 def choose_sample(sources: Sequence[SourceFile]) -> list[SourceFile]:
     """Return the sample, sorted by language and path."""
     by_language: dict[str, list[SourceFile]] = {}
-    for source in sources:
+    for source in sorted(sources, key=lambda source: source.path):
         if source.lines >= MIN_SAMPLE_LINES:
             by_language.setdefault(source.language, []).append(source)
     quotas = language_quotas({lang: len(files) for lang, files in by_language.items()})
@@ -87,12 +145,55 @@ def language_quotas(counts: Mapping[str, int]) -> dict[str, int]:
 
 
 def _language_sample(files: Sequence[SourceFile], quota: int) -> list[SourceFile]:
-    tests = [source for source in files if is_test_file(source.path)]
-    code = [source for source in files if not is_test_file(source.path)]
-    test_places = min(len(tests), quota // TEST_SHARE)
-    code_places = min(len(code), quota - test_places)
-    test_places = min(len(tests), quota - code_places)
-    return spread_order(code)[:code_places] + spread_order(tests)[:test_places]
+    secondary = [source for source in files if _is_secondary(source.path)]
+    code = [source for source in files if not _is_secondary(source.path)]
+    secondary_places = min(len(secondary), quota // SECONDARY_SHARE)
+    code_places = min(len(code), quota - secondary_places)
+    secondary_places = min(len(secondary), quota - code_places)
+    return weighted_pick(code, code_places) + weighted_pick(secondary, secondary_places)
+
+
+def _is_secondary(path: str) -> bool:
+    return is_test_file(path) or is_script_file(path)
+
+
+def weighted_pick(files: Sequence[SourceFile], places: int) -> list[SourceFile]:
+    """Return ``places`` of ``files``, split over the top-level folders by size.
+
+    Each top-level folder (and the files at the root, together) gets places
+    in proportion to its number of files; within it, files come in
+    ``spread_order``.
+    """
+    areas: dict[str, list[SourceFile]] = {}
+    for source in files:
+        parts = source.path.split("/")
+        areas.setdefault(parts[0] if len(parts) > 1 else _ROOT_AREA, []).append(source)
+    shares = share_places({area: len(group) for area, group in areas.items()}, places)
+    return [
+        source
+        for area in sorted(areas)
+        for source in spread_order(areas[area])[: shares[area]]
+    ]
+
+
+def share_places(sizes: Mapping[str, int], places: int) -> dict[str, int]:
+    """Split ``places`` over groups in proportion to their ``sizes``.
+
+    Each group gets the whole part of its proportional share; the places left
+    go to the largest remainders (ties: the larger group, then the first by
+    name). No group gets more places than its size.
+    """
+    total = sum(sizes.values())
+    places = min(places, total)
+    if places <= 0:
+        return dict.fromkeys(sizes, 0)
+    shares = {name: size * places // total for name, size in sizes.items()}
+    by_remainder = sorted(
+        sizes, key=lambda name: (-(sizes[name] * places % total), -sizes[name], name)
+    )
+    for name in by_remainder[: places - sum(shares.values())]:
+        shares[name] += 1
+    return shares
 
 
 def spread_order(files: Sequence[SourceFile]) -> list[SourceFile]:
@@ -123,4 +224,34 @@ def _spread(files: Sequence[SourceFile], depth: int) -> list[SourceFile]:
 
 
 def _size_key(source: SourceFile) -> tuple[int, str]:
-    return (-min(source.lines, MAX_SAMPLE_LINES), source.path)
+    return (-source.shown_lines, source.path)
+
+
+def plan_parts(sample: Iterable[SourceFile]) -> list[SamplePart]:
+    """Split the sample into parts of whole files.
+
+    Files are ordered by language, folder and path, and fill the parts in
+    turn. A part holds one language and at most ``PART_MAX_LINES`` shown
+    lines, so a folder is split over two parts only where a part is full.
+    """
+    ordered = sorted(
+        sample,
+        key=lambda source: (source.language, source.folder.split("/"), source.path),
+    )
+    groups: list[list[SourceFile]] = []
+    for _language, by_language in groupby(ordered, key=lambda s: s.language):
+        current: list[SourceFile] = []
+        for source in by_language:
+            if current and _shown(current) + source.shown_lines > PART_MAX_LINES:
+                groups.append(current)
+                current = []
+            current.append(source)
+        groups.append(current)
+    return [
+        SamplePart(number=number, language=files[0].language, files=tuple(files))
+        for number, files in enumerate(groups, start=1)
+    ]
+
+
+def _shown(files: Iterable[SourceFile]) -> int:
+    return sum(source.shown_lines for source in files)

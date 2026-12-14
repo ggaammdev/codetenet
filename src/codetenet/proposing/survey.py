@@ -11,25 +11,25 @@ model reads to propose rules. It holds, in this order:
 - the guideline documents,
 - the IDs and titles of the existing rules, and the rule files that could not
   be read,
-- a sample of source files with line numbers (see ``proposing/sample.py``).
+- the sample of source files (see ``proposing/sample.py``): what it holds and
+  the list of its parts.
 
-The same repository always gives the same ``survey.md``.
+Each part of the sample is written, with line numbers, to its own file next
+to ``survey.md`` (``sample-01.md`` and on), so that ``survey.md`` stays short
+and each part can be read on its own. The same repository always gives the
+same files.
 """
 
-import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from codetenet.change.files import read_lines
 from codetenet.change.runs import create_run_dir
 from codetenet.proposing.inventory import ExistingRules, Survey, survey_repository
-from codetenet.proposing.sample import (
-    MAX_SAMPLE_LINES,
-    MIN_SAMPLE_LINES,
-    SourceFile,
-)
+from codetenet.proposing.sample import SamplePart, SourceFile, plan_parts
+from codetenet.proposing.sample_text import render_part, sample_section
 
 SURVEY_FILE = "survey.md"
 MAX_TOP_FOLDERS = 30
@@ -43,37 +43,42 @@ INTRO = (
     "confirming."
 )
 
-_BACKTICKS_RE = re.compile(r"`{3,}")
-
 
 @dataclass(frozen=True)
 class SurveyRun:
-    """What ``run_survey`` wrote: the run folder, ``survey.md`` and its facts."""
+    """What ``run_survey`` wrote: the run folder, ``survey.md``, its facts and
+    the parts of the sample, each in its own file in the run folder."""
 
     run_dir: Path
     survey_file: Path
     survey: Survey
+    parts: tuple[SamplePart, ...]
 
 
 def run_survey(start: Path) -> SurveyRun:
-    """Survey the repository that holds ``start`` and write ``survey.md``."""
+    """Survey the repository that holds ``start`` and write ``survey.md`` and
+    the sample's part files."""
     survey = survey_repository(start)
+    parts = tuple(plan_parts(survey.sample))
     lines = {
         source.path: read_lines(survey.root / source.path) for source in survey.sample
     }
-    text = render_survey(survey, lines)
     run_dir = create_run_dir(survey.root)
     survey_file = run_dir / SURVEY_FILE
-    survey_file.write_text(text, encoding="utf-8", newline="\n")
-    return SurveyRun(run_dir=run_dir, survey_file=survey_file, survey=survey)
+    _write(survey_file, render_survey(survey, parts))
+    for part in parts:
+        _write(run_dir / part.file_name, render_part(part, len(parts), lines))
+    return SurveyRun(
+        run_dir=run_dir, survey_file=survey_file, survey=survey, parts=parts
+    )
 
 
-def render_survey(survey: Survey, lines: Mapping[str, Sequence[str]]) -> str:
-    """Return the Markdown text of ``survey.md``.
+def _write(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8", newline="\n")
 
-    ``lines`` maps each sampled file's path to its lines, as ``read_lines``
-    returns them.
-    """
+
+def render_survey(survey: Survey, parts: Sequence[SamplePart]) -> str:
+    """Return the Markdown text of ``survey.md``, with ``parts`` the sample's parts."""
     sections = [
         f"# Repository survey: {survey.root.name}",
         INTRO,
@@ -88,7 +93,7 @@ def render_survey(survey: Survey, lines: Mapping[str, Sequence[str]]) -> str:
         "## Existing rules",
         *_rules(survey.rules),
         "## Sample files",
-        *_sample(survey, lines),
+        *sample_section(survey.sources, parts),
     ]
     return "\n\n".join(sections) + "\n"
 
@@ -232,43 +237,6 @@ def _rules(existing: ExistingRules) -> list[str]:
     return blocks
 
 
-def _sample(survey: Survey, lines: Mapping[str, Sequence[str]]) -> list[str]:
-    candidates = sum(1 for source in survey.sources if source.lines >= MIN_SAMPLE_LINES)
-    if not survey.sample:
-        return [f"No source file has {MIN_SAMPLE_LINES} lines or more."]
-    about = (
-        f"{len(survey.sample)} of the {candidates} source files with "
-        f"{MIN_SAMPLE_LINES} lines or more, spread over languages and folders. "
-        f"A file longer than {MAX_SAMPLE_LINES} lines shows its first "
-        f"{MAX_SAMPLE_LINES}."
-    )
-    return [
-        about,
-        *(_sample_file(source, lines[source.path]) for source in survey.sample),
-    ]
-
-
-def _sample_file(source: SourceFile, file_lines: Sequence[str]) -> str:
-    shown = file_lines[:MAX_SAMPLE_LINES]
-    about = f"{source.language}, {len(file_lines)} lines"
-    if len(file_lines) > len(shown):
-        about += f"; the first {len(shown)} are shown"
-    width = len(str(len(shown)))
-    numbered = "\n".join(
-        f"{number:>{width}} | {text}" if text else f"{number:>{width}} |"
-        for number, text in enumerate(shown, start=1)
-    )
-    return "\n\n".join(
-        [f"### {source.path}", f"{about}.", _fenced(numbered, source.language)]
-    )
-
-
-def _fenced(text: str, language: str) -> str:
-    longest = max((len(run) for run in _BACKTICKS_RE.findall(text)), default=2)
-    fence = "`" * max(3, longest + 1)
-    return f"{fence}{language}\n{text}\n{fence}"
-
-
 def survey_summary_json(run: SurveyRun) -> dict[str, object]:
     """Return the short summary ``codetenet survey --json`` prints."""
     survey = run.survey
@@ -282,6 +250,17 @@ def survey_summary_json(run: SurveyRun) -> dict[str, object]:
         "rules": len(survey.rules.rules),
         "broken_rule_files": len(survey.rules.broken),
         "sample_files": len(survey.sample),
+        "sample_parts": [
+            {
+                "file": part.file_name,
+                "path": str(run.run_dir / part.file_name),
+                "language": part.language,
+                "folders": list(part.folders),
+                "files": len(part.files),
+                "lines": part.lines,
+            }
+            for part in run.parts
+        ],
     }
 
 
@@ -293,7 +272,7 @@ def survey_summary_text(run: SurveyRun) -> list[str]:
     lines = [
         f"Survey: {run.survey_file}",
         f"{len(survey.files)} file(s); source files: {languages or 'none'}; "
-        f"{len(survey.sample)} in the sample.",
+        f"{len(survey.sample)} in the sample, {_parts_text(run.parts)}.",
         f"{len(survey.settings)} lint or format settings file(s), "
         f"{len(survey.guidelines)} guideline document(s), "
         f"{len(survey.rules.rules)} existing rule(s).",
@@ -304,3 +283,12 @@ def survey_summary_text(run: SurveyRun) -> list[str]:
             "codetenet rules lint to see why, and fix them."
         )
     return lines
+
+
+def _parts_text(parts: Sequence[SamplePart]) -> str:
+    if not parts:
+        return "in no part file"
+    names = parts[0].file_name
+    if len(parts) > 1:
+        names += f" to {parts[-1].file_name}"
+    return f"in {len(parts)} part file(s) next to it ({names})"

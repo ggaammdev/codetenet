@@ -13,13 +13,36 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from codetenet.checking.suppress import AllowedException, IgnoredAllow, Suppression
-from codetenet.model import LANGUAGE_EXTENSIONS, SEVERITIES, CodeExample, Finding
+from codetenet.model import (
+    LANGUAGE_EXTENSIONS,
+    SEVERITIES,
+    ChangedFile,
+    CodeExample,
+    Finding,
+)
 
 SUGGESTED_FIX_MAX_LINES = 8
 """A suggested fix shows at most this many lines, the trim mark included."""
 
 TRIM_MARK = "\u2026"
 """The last line of a suggested fix that was cut short: an ellipsis."""
+
+MAX_LISTED_FILES = 20
+"""The text report lists at most this many changed files that no rule was
+checked on; the JSON report lists them all."""
+
+
+def paths_without_rules(
+    checked: Iterable[tuple[ChangedFile, frozenset[str]]],
+) -> tuple[str, ...]:
+    """Return the paths of the changed files no checked rule applied to.
+
+    Files in a supported language come first, so the text report, which lists
+    only the first ``MAX_LISTED_FILES``, never hides code behind documents.
+    """
+    files = [file for file, rule_ids in checked if not rule_ids]
+    files.sort(key=lambda file: (file.language is None, file.path))
+    return tuple(file.path for file in files)
 
 
 @dataclass(frozen=True)
@@ -29,12 +52,20 @@ class CheckScope:
     ``base`` and ``merge_base`` describe the change (``None`` with
     ``--paths``). ``files_checked`` counts the changed files and
     ``rules_checked`` the rules that applied to at least one of them.
+    ``files_without_rules`` lists the changed files that none of the checked
+    rules applied to, in the change's order.
     """
 
     base: str | None
     merge_base: str | None
     files_checked: int
     rules_checked: int
+    files_without_rules: tuple[str, ...] = ()
+
+    @property
+    def files_with_rules(self) -> int:
+        """The number of changed files that at least one checked rule applied to."""
+        return self.files_checked - len(self.files_without_rules)
 
 
 @dataclass(frozen=True)
@@ -174,6 +205,7 @@ def report_json(report: Report) -> dict[str, object]:
         "merge_base": report.scope.merge_base,
         "summary": {
             "files_checked": report.scope.files_checked,
+            "files_with_rules": report.scope.files_with_rules,
             "rules_checked": report.scope.rules_checked,
             "findings": len(report.findings),
             **_severity_counts(report.findings),
@@ -196,6 +228,7 @@ def report_json(report: Report) -> dict[str, object]:
             {"rule_id": item.rule_id, "file": item.file, "line": item.line}
             for item in report.ignored_allows
         ],
+        "files_without_rules": list(report.scope.files_without_rules),
     }
 
 
@@ -210,6 +243,7 @@ def report_text(report: Report) -> list[str]:
         lines += _finding_lines(finding)
     lines += _allowed_lines(report)
     lines += _ignored_lines(report)
+    lines += _without_rules_lines(report.scope)
     if lines:
         lines.append("")
     lines.append(summary_line(report))
@@ -257,6 +291,18 @@ def _ignored_lines(report: Report) -> list[str]:
     return lines
 
 
+def _without_rules_lines(scope: CheckScope) -> list[str]:
+    files = scope.files_without_rules
+    if not files:
+        return []
+    lines = ["", f"No rule was checked on {len(files)} changed file(s):"]
+    lines += [f"  {path}" for path in files[:MAX_LISTED_FILES]]
+    hidden = len(files) - MAX_LISTED_FILES
+    if hidden > 0:
+        lines.append(f"  and {hidden} more; the JSON report lists them all.")
+    return lines
+
+
 def summary_line(report: Report) -> str:
     """Return the one-line summary of the report."""
     counts = _severity_counts(report.findings)
@@ -270,8 +316,8 @@ def summary_line(report: Report) -> str:
         result = "No violations found."
     parts = [
         result,
-        f"{report.scope.files_checked} file(s) checked against "
-        f"{report.scope.rules_checked} rule(s).",
+        f"{report.scope.files_with_rules} of {report.scope.files_checked} changed "
+        f"file(s) checked against {report.scope.rules_checked} rule(s).",
     ]
     if report.allowed:
         parts.append(f"{len(report.allowed)} allowed exception(s).")

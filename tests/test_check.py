@@ -126,6 +126,31 @@ def test_must_violation_exits_1(repo, capsys):
     assert report["summary"]["by_rule"] == {"python/no-print": 1}
 
 
+def test_report_lists_the_changed_files_no_rule_was_checked_on(repo, capsys):
+    add_rule(repo, "python/no-print", "must", r"(?<![\w.])print\(")
+    write(repo, "new.py", ["def new():", "    return 1"])
+    write(repo, "README.md", ["# Notes"])
+    code, report = check_json(capsys)
+    assert code == 0
+    assert report["summary"]["files_checked"] == 2
+    assert report["summary"]["files_with_rules"] == 1
+    assert report["files_without_rules"] == ["README.md"]
+    main(["check"])
+    text = capsys.readouterr().out
+    assert "No rule was checked on 1 changed file(s):\n  README.md\n" in text
+    assert (
+        "No violations found. 1 of 2 changed file(s) checked against 1 rule(s)." in text
+    )
+
+
+def test_files_without_rules_list_code_files_first(repo, capsys):
+    add_rule(repo, "python/no-print", "must", r"(?<![\w.])print\(")
+    write(repo, "Alpha.md", ["# Notes"])
+    write(repo, "Zeta.java", ["class Zeta {}"])
+    _code, report = check_json(capsys)
+    assert report["files_without_rules"] == ["Zeta.java", "Alpha.md"]
+
+
 def test_finding_carries_the_rules_do_example_as_suggested_fix(repo, capsys):
     add_rule(repo, "python/no-print", "must", r"(?<![\w.])print\(")
     write(repo, "new.py", ["def new():", '    print("new")'])

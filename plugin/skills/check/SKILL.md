@@ -61,9 +61,9 @@ The verified report is also saved as `report.json` in the run folder; read it wi
 - grouped by file, with each file's `must` findings before its `should` findings, and the files with `must` findings first;
 - each finding numbered, 1, 2, 3 and on, in the order you show them, across all files;
 - for each finding: its number, the line, the severity, the rule ID and title, the quoted code, the explanation for AI findings, and the suggested fix: the `suggested_fix` code from `report.json`, as a code block tagged with its `language`. Show the suggested fix exactly as the report gives it; don't write your own fix or adapt it to the code;
-- then the summary line, the allowed exceptions with their reasons, the allow comments ignored for lack of a reason, and the dropped findings with their reasons, as `verify` printed them.
+- then the summary line, which says how many of the changed files were checked against rules, the allowed exceptions with their reasons, the allow comments ignored for lack of a reason, the dropped findings with their reasons, and the changed files no rule was checked on, as `verify` printed them. Don't leave out the files no rule was checked on: without them, a short report reads as if every changed file was found fine.
 
-Show only findings that `verify` reported, and nothing else you noticed while judging the batches: no remarks on unchanged lines, on other files or on code a rule would flag if it were changed. If it reported none, say the change follows every rule that applies to it, then show the summary line, the allowed exceptions, the ignored allow comments and the dropped findings as above, and stop there: skip step 5.
+Show only findings that `verify` reported, and nothing else you noticed while judging the batches: no remarks on unchanged lines, on other files or on code a rule would flag if it were changed. If it reported none, say the change follows every rule that applies to it; but when `summary.files_with_rules` in `report.json` is 0, say instead that no rule applies to any of the changed files, so nothing was checked. Then show the summary line, the allowed exceptions, the ignored allow comments, the dropped findings and the changed files no rule was checked on as above, and stop there: skip step 5.
 
 ## 5. End
 
