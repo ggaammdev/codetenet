@@ -26,17 +26,10 @@ build-backend = "hatchling.build"
 packages = ["src/codetenet"]
 
 [tool.hatch.build.targets.sdist]
-# Internal files stay local; they are git-ignored, and excluded here as well.
-exclude = [
-    "/PLAN.md",
-    "/CLAUDE.md",
-    "/CLAUDE.local.md",
-    "/internal",
-    "/.claude",
-    "/.mcp.json",
-    "/.codetenet-dev.env",
-    "/build",
-]
+# Only the package goes in, plus the files hatchling always adds (pyproject.toml,
+# README.md, LICENSE): no internal files, demo/ or tests/. The release workflow
+# checks this with scripts/check_dist.py.
+only-include = ["src/codetenet"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

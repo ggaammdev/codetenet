@@ -1,0 +1,172 @@
+name: Release
+
+# Started by hand. With publish false (the default) it only builds the packages,
+# checks their contents and tries the wheel on three systems. With publish true it
+# then publishes to PyPI (trusted publishing, no stored token), creates the tag
+# v<version> from pyproject.toml and a GitHub release with the two packages.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to PyPI, then create the tag and the GitHub release"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build and check the packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - id: version
+        run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+      - run: uv build
+      - name: Check the package contents
+        run: uv run --no-project python scripts/check_dist.py dist
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  smoke:
+    name: Install the wheel and run it (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # No checkout: the installed wheel is the only codetenet on this machine.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - name: Install the wheel into its own environment
+        run: |
+          uv tool install dist/codetenet-*.whl
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: codetenet --version
+        env:
+          EXPECTED: ${{ needs.build.outputs.version }}
+        run: |
+          command -v codetenet
+          version="$(codetenet --version | tr -d '\r')"
+          echo "codetenet --version printed $version, expected $EXPECTED"
+          test "$version" = "$EXPECTED"
+      - name: codetenet rules lint on a small rules folder
+        run: |
+          mkdir -p smoke-repo/.codetenet/rules/python smoke-repo/src
+          cd smoke-repo
+          git init -q
+          cat > .codetenet/rules/python/no-print.md <<'EOF'
+          ---
+          id: python/no-print
+          title: Use the logger, never print
+          severity: must
+          languages: [python]
+          pattern: '(?<![\w.])print\('
+          ---
+
+          Write output through the module's logger, never with print().
+
+          ## Why
+
+          Standard output is not collected, so the text is lost.
+
+          ## Don't
+
+          ```python
+          print("order cancelled")
+          ```
+
+          ## Do
+
+          ```python
+          logger.info("order cancelled")
+          ```
+          EOF
+          # From a subfolder, so the rules folder is found by walking up to the git root.
+          cd src
+          output="$(codetenet rules lint | tr -d '\r')"
+          echo "$output"
+          test "$output" = "1 rules, no problems."
+
+  publish:
+    name: Publish to PyPI
+    if: inputs.publish
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/codetenet/${{ needs.build.outputs.version }}/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Stop unless this is main and the tag is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Publish only from main, not from $GITHUB_REF."
+            exit 1
+          fi
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq "map(select(.ref == \"refs/tags/$TAG\")) | length")"
+          if [ "$found" != "0" ]; then
+            echo "::error::The tag $TAG exists already. Raise the version first."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  release:
+    name: Create the tag and the GitHub release
+    if: inputs.publish
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist
+          path: dist
+      # Creating the reference fails if the tag exists already.
+      - name: Create the tag
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA"
+      - name: Create the GitHub release with the two packages
+        run: |
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "CodeTenet $VERSION" --generate-notes
