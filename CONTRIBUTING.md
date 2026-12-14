@@ -16,7 +16,7 @@ Report a security vulnerability privately, never in an issue: see [SECURITY.md](
 
 For anything larger than a small fix, open an issue first, so we can agree on the approach before you write it.
 
-[docs/dev.md](docs/dev.md) explains the setup with uv and how to try the plugin from your working copy. Run its [checks](docs/dev.md#checks) before you open a pull request; CI runs the same on Linux, macOS and Windows:
+[docs/dev.md](docs/dev.md) explains the setup with uv and how to try the plugin from your working copy. Run its [checks](docs/dev.md#checks) before you open a pull request. CI runs them on Linux, macOS and Windows only after a change reaches `main`, not on pull requests, so run them yourself:
 
 ```sh
 uv run ruff check .
@@ -25,7 +25,7 @@ uv run lint-imports
 uv run python scripts/check_module_length.py
 uv run pytest
 uv run codetenet rules lint            # the self-check: CodeTenet's own rules are valid
-uv run codetenet check --base HEAD~1   # and your last commit breaks none of its regex rules
+uv run codetenet check --base main     # and your branch breaks none of its regex rules
 ```
 
 Keep to the [architecture rules](docs/dev.md#architecture-rules-in-short). Most important: the engine in `src/codetenet/` never calls an AI model or the network, imports only from the layers below it, and runs git only in `change/git.py`. The skills hold no checking logic and never change the developer's code. CodeTenet also checks its own changes with its own rules; [the self-check](docs/dev.md#the-self-check) shows how.
