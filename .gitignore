@@ -1,0 +1,26 @@
+# Internal files: local only, never committed, packaged or published
+CLAUDE.md
+CLAUDE.local.md
+PLAN.md
+/internal/
+.claude/
+.mcp.json
+
+# Private development settings
+.codetenet-dev.env
+
+# Local working folders
+/build/
+.codetenet/.runs/
+
+# Python
+.venv/
+__pycache__/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# Operating system files
+.DS_Store

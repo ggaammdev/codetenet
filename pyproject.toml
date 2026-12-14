@@ -1,0 +1,111 @@
+[project]
+name = "codetenet"
+version = "0.1.0"
+description = "Check a change against your company's coding rules, with regex and AI, and offer fixes."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "pathspec>=1.1.1",
+    "pyyaml>=6.0.4",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+
+[project.scripts]
+codetenet = "codetenet.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/codetenet"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "E",       # pycodestyle errors (includes E722 bare except)
+    "F",       # pyflakes
+    "I",       # import order
+    "C901",    # rule 6: complexity
+    "PLR0913", # rule 6: too many arguments
+    "BLE001",  # rule 7: blanket except
+    "S110",    # rule 7: try-except-pass
+    "ANN",     # rule 7: type hints
+    "PTH",     # rule 8: pathlib only
+    "T201",    # rule 3: print only in cli.py
+    "TID251",  # rules 1 and 3: banned imports and APIs
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"anthropic".msg = "Rule 1: the engine never calls an AI model."
+"openai".msg = "Rule 1: the engine never calls an AI model."
+"httpx".msg = "Rule 1: the engine makes no network calls."
+"requests".msg = "Rule 1: the engine makes no network calls."
+"urllib.request".msg = "Rule 1: the engine makes no network calls."
+"http.client".msg = "Rule 1: the engine makes no network calls."
+"socket".msg = "Rule 1: the engine makes no network calls."
+"subprocess".msg = "Rule 3: subprocess (git) only in change/git.py."
+"sys.argv".msg = "Rule 3: sys.argv only in cli.py."
+"sys.exit".msg = "Rule 3: sys.exit only in cli.py."
+
+[tool.ruff.lint.per-file-ignores]
+"src/codetenet/cli.py" = ["T201", "TID251"]
+"src/codetenet/change/git.py" = ["TID251"]
+"tests/**" = ["S101", "ANN", "TID251"]
+"scripts/**" = ["T201", "TID251"]
+
+[tool.importlinter]
+# urllib and http are root packages so that their submodules urllib.request and
+# http.client can be forbidden; other external packages are matched by top-level name.
+root_packages = ["codetenet", "urllib", "http"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Rule 1: the engine makes no AI or network calls"
+type = "forbidden"
+source_modules = ["codetenet"]
+forbidden_modules = [
+    "anthropic",
+    "openai",
+    "httpx",
+    "requests",
+    "urllib.request",
+    "http.client",
+    "socket",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rule 2: layers"
+type = "layers"
+layers = [
+    "codetenet.cli",
+    "codetenet.checking | codetenet.proposing",
+    "codetenet.rules | codetenet.change",
+    "codetenet.model",
+    "codetenet.errors",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
