@@ -1,0 +1,14 @@
+{
+  "name": "codetenet",
+  "description": "CodeTenet: check a change against your company's coding rules, with regex and AI.",
+  "owner": {
+    "name": "CodeTenet"
+  },
+  "plugins": [
+    {
+      "name": "codetenet",
+      "source": "./plugin",
+      "description": "Check your change against your company's coding rules, with regex and AI, before you open a pull request."
+    }
+  ]
+}

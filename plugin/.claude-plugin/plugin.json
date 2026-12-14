@@ -1,0 +1,10 @@
+{
+  "name": "codetenet",
+  "version": "0.1.0",
+  "description": "Check your change against your company's coding rules, with regex and AI, before you open a pull request.",
+  "author": {
+    "name": "CodeTenet"
+  },
+  "license": "Apache-2.0",
+  "keywords": ["code-review", "coding-rules", "conventions", "lint"]
+}

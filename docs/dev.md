@@ -16,6 +16,32 @@ To use the `codetenet` command outside the project's environment, for example fr
 uv tool install --editable .
 ```
 
+## The Claude Code plugin
+
+The plugin lives in `plugin/`, and `.claude-plugin/marketplace.json` makes the repository a marketplace that lists it. Its skills run the `codetenet` command, so install the engine as an editable tool first (see above); edits to `src/` then take effect without reinstalling.
+
+Load the plugin from your working copy for one session, in the repository you want to check:
+
+```sh
+claude --plugin-dir /path/to/codetenet/plugin
+```
+
+Then type `/codetenet:check` (add `--no-fix` to stop after the report, or `--base REF` to compare with another branch). After editing a skill, run `/reload-plugins` in the session.
+
+Validate the plugin and the marketplace from the project root:
+
+```sh
+claude plugin validate . --strict
+```
+
+To try the check on the demo, build the demo repository and start Claude Code in it:
+
+```sh
+uv run python scripts/make_demo_repo.py   # builds build/demo-repo/
+cd build/demo-repo
+claude --plugin-dir ../../plugin
+```
+
 ## Checks
 
 Run these before every commit. CI runs the same checks on Linux, macOS and Windows.
