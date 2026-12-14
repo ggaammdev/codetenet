@@ -24,6 +24,8 @@ uv run ruff format --check .
 uv run lint-imports
 uv run python scripts/check_module_length.py
 uv run pytest
+uv run codetenet rules lint            # the self-check: CodeTenet's own rules are valid
+uv run codetenet check --base HEAD~1   # and your last commit breaks none of its regex rules
 ```
 
 Keep to the [architecture rules](docs/dev.md#architecture-rules-in-short). Most important: the engine in `src/codetenet/` never calls an AI model or the network, imports only from the layers below it, and runs git only in `change/git.py`. The skills hold no checking logic and never change the developer's code. CodeTenet also checks its own changes with its own rules; [the self-check](docs/dev.md#the-self-check) shows how.
