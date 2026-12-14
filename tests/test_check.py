@@ -1,6 +1,7 @@
 """Smoke tests for ``codetenet check``: regex rules, allowed exceptions, report."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -181,8 +182,9 @@ def test_allow_comment_silences_a_finding_and_is_listed(repo, capsys):
     code, report = check_json(capsys)
     assert code == 1
     assert [f["line"] for f in report["findings"]] == [6]
+    # Listed by the comment's line; it covers that line and the one below.
     assert [(a["line"], a["reason"]) for a in report["allowed"]] == [
-        (3, "operators read this table"),
+        (2, "operators read this table"),
         (4, "a CLI"),
     ]
     assert report["ignored_allow_comments"] == [
@@ -192,6 +194,21 @@ def test_allow_comment_silences_a_finding_and_is_listed(repo, capsys):
     text = capsys.readouterr().out
     assert "Allowed exceptions:" in text
     assert "new.py:6  python/no-print" in text
+
+
+def test_text_report_is_utf8_whatever_the_output_encoding(repo):
+    add_rule(repo, "python/no-print", "must", r"(?<![\w.])print\(")
+    write(repo, "new.py", ['print("\u2192 \u4f60\u597d")'])
+    result = subprocess.run(
+        [sys.executable, "-m", "codetenet", "check"],
+        cwd=repo,
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        check=False,
+    )
+    assert b"Traceback" not in result.stderr, result.stderr
+    assert result.returncode == 1
+    assert 'print("\u2192 \u4f60\u597d")' in result.stdout.decode("utf-8")
 
 
 def test_allow_comment_in_any_comment_syntax():
@@ -257,9 +274,10 @@ def test_demo_reports_exactly_the_planted_regex_violations(tmp_path):
     }
     assert len(regex_rules) == 4
     assert found == expected
+    # Each allow comment stands on its allowed line or on the line above it.
     allowed = {(a["rule_id"], a["file"], a["line"]) for a in report["allowed"]}
-    assert allowed == {
-        (a["rule_id"], a["file"], a["line"])
-        for a in key["allowed"]
-        if a["rule_id"] in regex_rules
-    }
+    regex_allowed = [a for a in key["allowed"] if a["rule_id"] in regex_rules]
+    assert len(allowed) == len(regex_allowed)
+    for entry in regex_allowed:
+        rule_id, file, line = entry["rule_id"], entry["file"], entry["line"]
+        assert {(rule_id, file, line), (rule_id, file, line - 1)} & allowed, entry

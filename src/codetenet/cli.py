@@ -1,6 +1,7 @@
 """Command line: argument parsing, printing and exit codes."""
 
 import argparse
+import io
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from codetenet import __version__
 from codetenet.change.files import find_change
+from codetenet.checking.explain import ai_rules_note, explain_json, explain_lines
 from codetenet.checking.prepare import prepare_run, summary_json, summary_text
 from codetenet.checking.regex_check import regex_report
 from codetenet.checking.report import Report, report_json, report_text
@@ -149,66 +151,6 @@ def _load_check(
     return change, rules, select_rules(rules, change.files)
 
 
-def _change_text(change: Change) -> str:
-    if change.base is None:
-        return "Checked in full: the files named with --paths."
-    short = (change.merge_base or "")[:12]
-    return f"Base: {change.base} (merge base {short})."
-
-
-def _explain_lines(
-    change: Change, rules: list[Rule], selection: Selection
-) -> list[str]:
-    lines = [
-        _change_text(change),
-        f"{len(change.files)} changed file(s), {len(rules)} rule(s).",
-    ]
-    for file_rules in selection.files:
-        language = file_rules.file.language or "no language"
-        lines += ["", f"{file_rules.file.path} ({language})"]
-        lines += [
-            f"  {rule.id}  [{rule.severity}, {rule.kind}]" for rule in file_rules.rules
-        ] or ["  (no rules apply)"]
-    lines.append("")
-    if selection.unused:
-        lines.append("Rules that apply to nothing in this change:")
-        lines += [f"  {rule.id}" for rule in selection.unused]
-    else:
-        lines.append("Every rule applies to at least one changed file.")
-    return lines
-
-
-def _explain_json(change: Change, selection: Selection) -> dict[str, object]:
-    return {
-        "base": change.base,
-        "merge_base": change.merge_base,
-        "files": [
-            {
-                "path": file_rules.file.path,
-                "language": file_rules.file.language,
-                "rules": [rule.id for rule in file_rules.rules],
-            }
-            for file_rules in selection.files
-        ],
-        "unused_rules": [rule.id for rule in selection.unused],
-    }
-
-
-def _ai_rules_note(selection: Selection) -> str | None:
-    ai_rules = {
-        rule.id
-        for file_rules in selection.files
-        for rule in file_rules.rules
-        if rule.kind == "ai"
-    }
-    if not ai_rules:
-        return None
-    return (
-        f"{len(ai_rules)} AI rule(s) also apply to this change; "
-        "run /codetenet:check in Claude Code to check them too."
-    )
-
-
 def _check(args: argparse.Namespace) -> int:
     loaded = _load_check(args)
     if loaded is None:
@@ -217,14 +159,14 @@ def _check(args: argparse.Namespace) -> int:
     change, rules, selection = loaded
     if args.explain:
         if args.json:
-            print(json.dumps(_explain_json(change, selection), indent=2))
+            print(json.dumps(explain_json(change, selection), indent=2))
         else:
-            print("\n".join(_explain_lines(change, rules, selection)))
+            print("\n".join(explain_lines(change, rules, selection)))
         return EXIT_OK
     report = regex_report(change, selection)
     _print_report(report, args.json)
     if not args.json:
-        note = _ai_rules_note(selection)
+        note = ai_rules_note(selection)
         if note:
             print(note)
     return EXIT_VIOLATIONS if report.has_must else EXIT_OK
@@ -369,8 +311,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_utf8() -> None:
+    """Print UTF-8 everywhere. On Windows, piped output would otherwise use
+    the ANSI code page and fail on characters it lacks."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code."""
+    _write_utf8()
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     func = getattr(args, "func", None)

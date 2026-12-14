@@ -173,7 +173,9 @@ When a line has a good reason to break a rule, mark it with a comment on the sam
 print(table)  # codetenet: allow python/no-print operators read this table
 ```
 
-The comment names the rule ID and a reason, and works in any comment syntax (`#`, `//`, `/* */` and others). It silences only that rule on that line. A comment without a reason is ignored, and the report says so. Every allowed exception is listed in the report, so they stay visible.
+The comment names the rule ID and a reason, and works in any comment syntax (`#`, `//`, `/* */` and others). It silences only that rule, on the comment's own line and on the line below it. A comment without a reason is ignored, and the report says so.
+
+The report lists every allow comment in the change, with its file, line, rule and reason, whether or not the rule found something there, so exceptions stay visible and the list is the same on every run. An allow comment is in the change when it stands on a changed line or on the line above one, and names a rule that was checked on the file (`codetenet check` checks only the regex rules).
 
 ## When a file is broken
 

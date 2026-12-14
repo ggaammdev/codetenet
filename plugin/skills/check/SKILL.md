@@ -61,13 +61,13 @@ The verified report is also saved as `report.json` in the run folder; read it wi
 - grouped by file, with each file's `must` findings before its `should` findings, and the files with `must` findings first;
 - each finding numbered, 1, 2, 3 and on, in the order you show them, across all files;
 - for each finding: its number, the line, the severity, the rule ID and title, the quoted code, the explanation for AI findings, and the suggested fix: the `suggested_fix` code from `report.json`, as a code block tagged with its `language`. Show the suggested fix exactly as the report gives it; don't write your own fix or adapt it to the code;
-- then the summary line, the allowed exceptions with their reasons, and the dropped findings with their reasons, as `verify` printed them.
+- then the summary line, the allowed exceptions with their reasons, the allow comments ignored for lack of a reason, and the dropped findings with their reasons, as `verify` printed them.
 
-Show only findings that `verify` reported. If it reported none, say the change follows every rule that applies to it, and stop.
+Show only findings that `verify` reported, and nothing else you noticed while judging the batches: no remarks on unchanged lines, on other files or on code a rule would flag if it were changed. If it reported none, say the change follows every rule that applies to it, then show the summary line, the allowed exceptions, the ignored allow comments and the dropped findings as above, and stop there: skip step 5.
 
 ## 5. End
 
-After the report, add this one line and stop:
+Only when the report has at least one finding, add this one line after it and stop:
 
 > You can ask me to fix any of these findings by number, for example "fix 1 and 3".
 

@@ -61,6 +61,7 @@ CHANGE = [
     "    value = cents / 100",
     '    print("price", value)',
     "    return value",
+    "RATE = 1 / 100  # codetenet: allow python/integer-cents a display rate",
 ]
 
 
@@ -87,7 +88,7 @@ def add_rule(repo: Path, rule_id: str, severity: str, pattern: str = "") -> None
 
 @pytest.fixture
 def run_dir(tmp_path, monkeypatch, capsys) -> Path:
-    """A prepared run: lines 1-3 of app.py are old, lines 4-10 are changed."""
+    """A prepared run: lines 1-3 of app.py are old, lines 4-11 are changed."""
     if shutil.which("git") is None:
         pytest.skip("needs git")
     repo = tmp_path / "repo"
@@ -179,6 +180,25 @@ def test_invented_quote_and_unchanged_line_are_dropped(run_dir, capsys):
         "quote not found": 3,
         "not a changed line": 1,
     }
+
+
+def test_allow_comment_is_listed_whether_or_not_the_ai_reports_its_line(
+    run_dir, capsys
+):
+    allowed = [
+        {
+            "rule_id": "python/integer-cents",
+            "file": "app.py",
+            "line": 11,
+            "reason": "a display rate",
+        }
+    ]
+    for findings in ([], [cents(11, "RATE = 1 / 100")]):
+        answer(run_dir, findings)
+        code, report = verify(run_dir, capsys)
+        assert code == 0
+        assert positions(report) == [("regex", "python/no-print", 9)]
+        assert report["allowed"] == allowed
 
 
 def test_missing_or_broken_findings_file_exits_2(run_dir, capsys):

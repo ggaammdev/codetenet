@@ -19,7 +19,10 @@ other finding is dropped and counted by reason. The verified AI findings are
 merged with the regex findings, duplicates removed (same rule, file and
 line; the regex finding or the first answer wins), allowed exceptions
 applied, and the report is written to ``report.json`` in the run folder.
-Each verified AI finding gets its rule's Do example as the suggested fix.
+The report lists every allow comment in the change for a rule that applies
+to its file, whether or not the AI reported a finding there, so the list
+doesn't depend on the AI. Each verified AI finding gets its rule's Do example
+as the suggested fix.
 """
 
 import json
@@ -222,9 +225,10 @@ def verify_run(run_dir: Path) -> Report:
         files_checked=len(run.files),
         rules_checked=len(run.rules),
     )
+    checked = [(file, run.file_rules[path]) for path, file in run.files.items()]
     report = make_report(
         scope,
-        apply_allowed_exceptions(run.root, merged),
+        apply_allowed_exceptions(run.root, checked, merged),
         {reason: dropped[reason] for reason in DROP_REASONS if dropped.get(reason)},
     )
     text = json.dumps(report_json(report), indent=2, ensure_ascii=False) + "\n"

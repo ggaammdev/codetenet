@@ -28,7 +28,7 @@ from codetenet.checking.batches import (
     WHOLE_FILE_MAX_LINES,
     plan_batches,
 )
-from codetenet.checking.regex_check import regex_findings
+from codetenet.checking.regex_check import regex_findings, regex_rule_ids
 from codetenet.checking.report import example_json, finding_json
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.model import Batch, Change, Finding, Rule
@@ -44,7 +44,7 @@ class PreparedRun:
     """What ``prepare_run`` wrote: the run folder, its facts and its batches.
 
     ``regex_findings`` are the regex findings before allowed exceptions and
-    ``regex_allowed`` counts those an allow comment silences.
+    ``regex_allowed`` counts those that allow comments silence.
     """
 
     run_dir: Path
@@ -70,7 +70,10 @@ def prepare_run(
         {path: len(file_lines) for path, file_lines in lines.items()},
     )
     findings = regex_findings(change.root, selection.files)
-    allowed = len(apply_allowed_exceptions(change.root, findings).allowed)
+    suppression = apply_allowed_exceptions(
+        change.root, regex_rule_ids(selection.files), findings
+    )
+    allowed = len(findings) - len(suppression.findings)
     run_dir = create_run_dir(change.root, moment)
     run = PreparedRun(
         run_dir=run_dir,
@@ -211,7 +214,7 @@ def summary_text(run: PreparedRun) -> list[str]:
         f"Run folder: {run.run_dir}",
         f"{summary['files']} changed file(s). Regex: {summary['regex_findings']} "
         f"finding(s) from {summary['regex_rules']} rule(s), "
-        f"{summary['regex_allowed']} allowed exception(s).",
+        f"{summary['regex_allowed']} silenced by allow comments.",
     ]
     if not run.batches:
         lines.append("No AI rule applies to this change, so no batch was written.")

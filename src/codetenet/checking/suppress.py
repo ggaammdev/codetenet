@@ -1,19 +1,25 @@
 """Apply allowed exceptions (codetenet: allow comments).
 
-A comment ``codetenet: allow <rule-id> <reason>`` on the line of a finding or
-on the line above it silences that rule for that line. The text is matched
-wherever it stands, so it works in every comment syntax (``#``, ``//``,
-``/* */``, ``<!-- -->`` and others). A reason is required: an allow comment
-without one is ignored, and the report lists it.
+A comment ``codetenet: allow <rule-id> <reason>`` silences that rule on the
+comment's own line and on the line below it, so it can stand at the end of
+the line it allows or on the line above. The text is matched wherever it
+stands, so it works in every comment syntax (``#``, ``//``, ``/* */``,
+``<!-- -->`` and others). A reason is required: an allow comment without one
+is ignored, and the report lists it.
+
+The report lists every allow comment in the change, whether or not a finding
+was silenced by it, so the list is the same on every run: each allow comment
+on a changed line or on the line above a changed line, for a rule that was
+checked on that file.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from codetenet.change.files import read_lines
-from codetenet.model import Finding
+from codetenet.model import ChangedFile, Finding
 
 _ALLOW_RE = re.compile(
     r"codetenet:\s*allow\s+"
@@ -23,6 +29,9 @@ _ALLOW_RE = re.compile(
 )
 # A block comment's end, and any code after it, is not part of the reason.
 _COMMENT_END_RE = re.compile(r"\s*(?:\*/|-->).*$")
+
+CheckedFiles = Iterable[tuple[ChangedFile, Collection[str]]]
+"""Each changed file with the IDs of the rules checked on it."""
 
 
 @dataclass(frozen=True)
@@ -35,11 +44,16 @@ class AllowComment:
 
 @dataclass(frozen=True)
 class AllowedException:
-    """A finding silenced by an allow comment on ``comment_line``."""
+    """An allow comment with a reason, in the change.
 
-    finding: Finding
+    It is on ``line`` of ``file`` and silences ``rule_id`` on that line and
+    on the line below.
+    """
+
+    rule_id: str
+    file: str
+    line: int
     reason: str
-    comment_line: int
 
 
 @dataclass(frozen=True)
@@ -56,8 +70,8 @@ class Suppression:
     """Findings after allowed exceptions.
 
     ``findings`` are the findings that remain, in their original order;
-    ``allowed`` the silenced ones; ``ignored`` the allow comments without a
-    reason that would otherwise have silenced a finding.
+    ``allowed`` every allow comment with a reason in the change, and
+    ``ignored`` every one without a reason, in file and line order.
     """
 
     findings: tuple[Finding, ...]
@@ -74,41 +88,63 @@ def parse_allow_comments(text: str) -> list[AllowComment]:
     return comments
 
 
-def apply_allowed_exceptions(root: Path, findings: Iterable[Finding]) -> Suppression:
+def find_allow_comments(
+    root: Path, files: CheckedFiles
+) -> tuple[list[AllowedException], list[IgnoredAllow]]:
+    """Return the allow comments in the change, with and without a reason.
+
+    ``root`` is the repository root and ``files`` the changed files with the
+    rules checked on each. An allow comment counts when it stands on a changed
+    line or on the line above one, and names a rule checked on its file.
+    """
+    allowed: dict[AllowedException, None] = {}
+    ignored: dict[IgnoredAllow, None] = {}
+    for file, rule_ids in files:
+        if not rule_ids:
+            continue
+        lines = read_lines(root / file.path)
+        for number in _covering_lines(file, len(lines)):
+            for comment in parse_allow_comments(lines[number - 1]):
+                if comment.rule_id not in rule_ids:
+                    continue
+                if comment.reason:
+                    item = AllowedException(
+                        comment.rule_id, file.path, number, comment.reason
+                    )
+                    allowed[item] = None
+                else:
+                    ignored[IgnoredAllow(comment.rule_id, file.path, number)] = None
+    return list(allowed), list(ignored)
+
+
+def _covering_lines(file: ChangedFile, line_count: int) -> list[int]:
+    """Return the lines whose allow comments can cover a changed line of ``file``:
+    each changed line and the line above it."""
+    numbers: set[int] = set()
+    for first, last in file.changed_lines:
+        numbers.update(range(max(1, first - 1), min(last, line_count) + 1))
+    return sorted(numbers)
+
+
+def apply_allowed_exceptions(
+    root: Path, files: CheckedFiles, findings: Iterable[Finding]
+) -> Suppression:
     """Silence the findings that an allow comment with a reason covers.
 
-    ``root`` is the repository root; each finding's file is read from it.
+    ``root`` is the repository root, ``files`` the changed files with the
+    rules checked on each, and ``findings`` the findings on their changed
+    lines. Every allow comment in the change is returned, also those that
+    silence no finding.
     """
-    files: dict[str, list[str]] = {}
-    kept: list[Finding] = []
-    allowed: list[AllowedException] = []
-    ignored: dict[IgnoredAllow, None] = {}
-    for finding in findings:
-        if finding.file not in files:
-            files[finding.file] = read_lines(root / finding.file)
-        exception, without_reason = _match(finding, files[finding.file])
-        if exception is not None:
-            allowed.append(exception)
-            continue
-        kept.append(finding)
-        ignored.update(dict.fromkeys(without_reason))
-    return Suppression(
-        findings=tuple(kept), allowed=tuple(allowed), ignored=tuple(ignored)
+    allowed, ignored = find_allow_comments(root, files)
+    covered = {
+        (item.rule_id, item.file, line)
+        for item in allowed
+        for line in (item.line, item.line + 1)
+    }
+    kept = tuple(
+        finding
+        for finding in findings
+        if (finding.rule_id, finding.file, finding.line) not in covered
     )
-
-
-def _match(
-    finding: Finding, lines: list[str]
-) -> tuple[AllowedException | None, list[IgnoredAllow]]:
-    """Return the allow comment that silences ``finding``, or the ignored ones."""
-    without_reason = []
-    for number in (finding.line, finding.line - 1):
-        if not 1 <= number <= len(lines):
-            continue
-        for comment in parse_allow_comments(lines[number - 1]):
-            if comment.rule_id != finding.rule_id:
-                continue
-            if comment.reason:
-                return AllowedException(finding, comment.reason, number), []
-            without_reason.append(IgnoredAllow(finding.rule_id, finding.file, number))
-    return None, without_reason
+    return Suppression(findings=kept, allowed=tuple(allowed), ignored=tuple(ignored))

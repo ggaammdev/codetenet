@@ -58,22 +58,30 @@ def regex_findings(root: Path, selection: Iterable[FileRules]) -> list[Finding]:
     return findings
 
 
+def regex_rule_ids(
+    selection: Iterable[FileRules],
+) -> list[tuple[ChangedFile, frozenset[str]]]:
+    """Return each changed file with the IDs of the regex rules that apply to it."""
+    return [
+        (
+            file_rules.file,
+            frozenset(rule.id for rule in file_rules.rules if rule.kind == "regex"),
+        )
+        for file_rules in selection
+    ]
+
+
 def regex_report(change: Change, selection: Selection) -> Report:
     """Run the regex rules on ``change``, apply allowed exceptions and report."""
     findings = regex_findings(change.root, selection.files)
-    regex_rules = {
-        rule.id
-        for file_rules in selection.files
-        for rule in file_rules.rules
-        if rule.kind == "regex"
-    }
+    checked = regex_rule_ids(selection.files)
     scope = CheckScope(
         base=change.base,
         merge_base=change.merge_base,
         files_checked=len(change.files),
-        rules_checked=len(regex_rules),
+        rules_checked=len(frozenset().union(*(ids for _file, ids in checked))),
     )
-    return make_report(scope, apply_allowed_exceptions(change.root, findings))
+    return make_report(scope, apply_allowed_exceptions(change.root, checked, findings))
 
 
 def _line_findings(

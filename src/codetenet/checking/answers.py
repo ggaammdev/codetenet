@@ -60,13 +60,18 @@ class RuleFacts:
 
 @dataclass(frozen=True)
 class RunFacts:
-    """What ``codetenet prepare`` recorded about a run in ``request.json``."""
+    """What ``codetenet prepare`` recorded about a run in ``request.json``.
+
+    ``file_rules`` maps each changed file's path to the IDs of the rules,
+    regex and AI, that apply to it.
+    """
 
     run_dir: Path
     root: Path
     base: str | None
     merge_base: str | None
     files: Mapping[str, ChangedFile]
+    file_rules: Mapping[str, frozenset[str]]
     rules: Mapping[str, RuleFacts]
     batches: tuple[BatchFacts, ...]
     regex_findings_file: str
@@ -155,6 +160,10 @@ def load_run(run_dir: Path) -> RunFacts:
             base=data["base"],
             merge_base=data["merge_base"],
             files={item["path"]: _changed_file(item) for item in data["files"]},
+            file_rules={
+                item["path"]: frozenset(str(rule) for rule in item["rules"])
+                for item in data["files"]
+            },
             rules={item["id"]: _rule_facts(item) for item in data["rules"]},
             batches=tuple(_batch(item) for item in data["batches"]),
             regex_findings_file=str(data["regex_findings_file"]),

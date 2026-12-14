@@ -41,9 +41,11 @@ class CheckScope:
 class Report:
     """The result of a check.
 
-    ``findings`` are sorted, without duplicates and without the allowed
-    exceptions. ``dropped`` counts AI findings the verification dropped, by
-    reason.
+    ``findings`` are sorted, without duplicates and without the findings
+    that allow comments silence. ``allowed`` and ``ignored_allows`` list every
+    allow comment in the change, with and without a reason, whether or not it
+    silenced a finding. ``dropped`` counts AI findings the verification
+    dropped, by reason.
     """
 
     scope: CheckScope
@@ -79,12 +81,8 @@ def make_report(
     return Report(
         scope=scope,
         findings=sort_findings(suppression.findings),
-        allowed=tuple(
-            sorted(suppression.allowed, key=lambda item: _position(item.finding))
-        ),
-        ignored_allows=tuple(
-            sorted(suppression.ignored, key=lambda item: (item.file, item.line))
-        ),
+        allowed=tuple(sorted(suppression.allowed, key=_comment_position)),
+        ignored_allows=tuple(sorted(suppression.ignored, key=_comment_position)),
         dropped=dict(dropped or {}),
     )
 
@@ -132,6 +130,10 @@ def example_json(example: CodeExample) -> dict[str, str]:
 
 def _position(finding: Finding) -> tuple[str, int, str]:
     return finding.file, finding.line, finding.rule_id
+
+
+def _comment_position(item: AllowedException | IgnoredAllow) -> tuple[str, int, str]:
+    return item.file, item.line, item.rule_id
 
 
 def _severity_counts(findings: Iterable[Finding]) -> dict[str, int]:
@@ -183,9 +185,10 @@ def report_json(report: Report) -> dict[str, object]:
         "findings": [finding_json(finding) for finding in report.findings],
         "allowed": [
             {
-                **finding_json(item.finding),
+                "rule_id": item.rule_id,
+                "file": item.file,
+                "line": item.line,
                 "reason": item.reason,
-                "comment_line": item.comment_line,
             }
             for item in report.allowed
         ],
@@ -234,11 +237,10 @@ def _allowed_lines(report: Report) -> list[str]:
     if not report.allowed:
         return []
     lines = ["", "Allowed exceptions:"]
-    for item in report.allowed:
-        finding = item.finding
-        lines.append(
-            f"  {finding.file}:{finding.line}  {finding.rule_id}  {item.reason}"
-        )
+    lines += [
+        f"  {item.file}:{item.line}  {item.rule_id}  {item.reason}"
+        for item in report.allowed
+    ]
     return lines
 
 
