@@ -1,0 +1,31 @@
+# Settings for local development. Staging and production override every
+# address and secret through environment variables.
+
+server:
+  port: 8084
+
+spring:
+  application:
+    name: billing
+  datasource:
+    url: jdbc:postgresql://localhost:5432/billing
+    username: billing
+    password: billing
+  flyway:
+    enabled: true
+
+billing:
+  ledger-url: http://localhost:8083
+  payment-terms-days: 14
+  default-currency: EUR
+  http-timeout: 5s
+  vat-rates:
+    DE: 0.19
+    FR: 0.20
+    NL: 0.21
+    SE: 0.25
+    PL: 0.23
+
+logging:
+  level:
+    com.shop.billing: INFO

@@ -1,0 +1,3 @@
+# The demo files are copied byte for byte into a git repository and the answer
+# key counts their lines, so they keep LF line endings on every system.
+demo/** text eol=lf

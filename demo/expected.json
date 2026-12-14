@@ -1,0 +1,400 @@
+{
+  "violations": [
+    {
+      "rule_id": "python/no-print",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 76,
+      "note": "print() after a refund is paid out"
+    },
+    {
+      "rule_id": "python/no-print",
+      "file": "services/orders-py/app/services/discounts.py",
+      "line": 42,
+      "note": "print() after a coupon is applied"
+    },
+    {
+      "rule_id": "general/no-todo-without-ticket",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 71,
+      "note": "TODO without a ticket key"
+    },
+    {
+      "rule_id": "arch/db-via-repository",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 72,
+      "note": "service updates the orders table with the session instead of OrdersRepository.set_status"
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "file": "services/orders-py/app/clients/notifications.py",
+      "line": 33,
+      "note": "failed confirmation email is ignored with pass"
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "file": "services/orders-py/app/services/discounts.py",
+      "line": 53,
+      "note": "any error in the preview becomes a 0 discount, nothing logged"
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "file": "services/orders-py/app/clients/payments.py",
+      "line": 50,
+      "note": "refund amount passed as float euros"
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 60,
+      "note": "cents converted to float euros and sent to payments"
+    },
+    {
+      "rule_id": "api/validate-input-at-boundary",
+      "file": "services/orders-py/app/api/orders.py",
+      "line": 92,
+      "note": "coupon code read from the raw JSON body, no pydantic model"
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "file": "services/orders-py/app/services/discounts.py",
+      "line": 66,
+      "note": "boolean local 'expired' without prefix"
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 79,
+      "note": "boolean method 'refundable' without prefix"
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 54,
+      "note": "customer email in a log message"
+    },
+    {
+      "rule_id": "arch/no-business-logic-in-controllers",
+      "file": "services/orders-py/app/api/orders.py",
+      "line": 104,
+      "note": "refund window decided in the route"
+    },
+    {
+      "rule_id": "config/no-hardcoded-urls",
+      "file": "services/orders-py/app/clients/notifications.py",
+      "line": 16,
+      "note": "notifications service address hard-coded"
+    },
+    {
+      "rule_id": "typescript/no-explicit-any",
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 48,
+      "note": "receipt response cast to any"
+    },
+    {
+      "rule_id": "typescript/no-explicit-any",
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 10,
+      "note": "parameter typed any instead of CheckoutResult"
+    },
+    {
+      "rule_id": "general/no-todo-without-ticket",
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 87,
+      "note": "TODO without a ticket key"
+    },
+    {
+      "rule_id": "arch/db-via-repository",
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 127,
+      "note": "service queries the coupons table with the pool"
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 99,
+      "note": "failed order cancellation ignored"
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 39,
+      "note": "payment status error turned into null, nothing logged"
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 23,
+      "note": "amount sent to the provider as fractional euros"
+    },
+    {
+      "rule_id": "api/validate-input-at-boundary",
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 27,
+      "note": "coupon code read from raw req.body"
+    },
+    {
+      "rule_id": "api/validate-input-at-boundary",
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 36,
+      "note": "path parameter used without cartParamsSchema"
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 58,
+      "note": "boolean local 'eligible' without prefix"
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 59,
+      "note": "customer email in a log field"
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 98,
+      "note": "billing address (name, street) in a log field"
+    },
+    {
+      "rule_id": "arch/no-business-logic-in-controllers",
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 48,
+      "note": "free-shipping threshold and fee decided in the route"
+    },
+    {
+      "rule_id": "config/no-hardcoded-urls",
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 45,
+      "note": "receipts address hard-coded"
+    },
+    {
+      "rule_id": "java/no-system-out",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 92,
+      "note": "System.out after a payout"
+    },
+    {
+      "rule_id": "java/no-system-out",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/InvoiceService.java",
+      "line": 87,
+      "note": "System.out in markRefunded"
+    },
+    {
+      "rule_id": "general/no-todo-without-ticket",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 45,
+      "note": "TODO without a ticket key"
+    },
+    {
+      "rule_id": "arch/db-via-repository",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 87,
+      "note": "service sums refunds with JdbcTemplate instead of RefundRepository"
+    },
+    {
+      "rule_id": "arch/db-via-repository",
+      "file": "services/billing-java/src/main/java/com/shop/billing/export/CreditNoteCsvExporter.java",
+      "line": 29,
+      "note": "exporter queries refunds and invoices directly"
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "file": "services/billing-java/src/main/java/com/shop/billing/client/PaymentGatewayClient.java",
+      "line": 45,
+      "note": "gateway error becomes Optional.empty(), nothing logged"
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "file": "services/billing-java/src/main/java/com/shop/billing/client/PaymentGatewayClient.java",
+      "line": 33,
+      "note": "amount sent to the gateway as a double"
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 55,
+      "note": "approval limit compared in double euros"
+    },
+    {
+      "rule_id": "api/validate-input-at-boundary",
+      "file": "services/billing-java/src/main/java/com/shop/billing/api/RefundController.java",
+      "line": 50,
+      "note": "raw map body without @Valid DTO"
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/InvoiceService.java",
+      "line": 83,
+      "note": "boolean local 'fullyRefunded' without prefix"
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "file": "services/billing-java/src/main/java/com/shop/billing/domain/Refund.java",
+      "line": 15,
+      "note": "boolean record component 'partial' without prefix"
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 53,
+      "note": "customer email in a log message"
+    },
+    {
+      "rule_id": "arch/no-business-logic-in-controllers",
+      "file": "services/billing-java/src/main/java/com/shop/billing/api/RefundController.java",
+      "line": 38,
+      "note": "refund window decided in the controller"
+    },
+    {
+      "rule_id": "config/no-hardcoded-urls",
+      "file": "services/billing-java/src/main/java/com/shop/billing/client/PaymentGatewayClient.java",
+      "line": 24,
+      "note": "gateway address hard-coded instead of BillingProperties"
+    }
+  ],
+  "traps": [
+    {
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 57,
+      "looks_like": "python/no-print",
+      "note": "own method named print_..., not the built-in print()"
+    },
+    {
+      "file": "services/orders-py/app/services/discounts.py",
+      "line": 78,
+      "looks_like": "money/integer-cents",
+      "note": "rate applied and rounded straight back to whole cents"
+    },
+    {
+      "file": "services/orders-py/app/services/refunds.py",
+      "line": 61,
+      "looks_like": "errors/no-swallowed-errors",
+      "note": "logged at warning with exc_info and returns RefundResult.failed"
+    },
+    {
+      "file": "services/orders-py/app/services/discounts.py",
+      "line": 40,
+      "looks_like": "logging/no-personal-data",
+      "note": "only internal IDs and the coupon code"
+    },
+    {
+      "file": "services/orders-py/app/repositories/coupons.py",
+      "line": 15,
+      "looks_like": "arch/db-via-repository",
+      "note": "query inside a repository class"
+    },
+    {
+      "file": "services/orders-py/app/models.py",
+      "line": 52,
+      "looks_like": "naming/boolean-prefix",
+      "note": "returns a datetime, not a boolean"
+    },
+    {
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 31,
+      "looks_like": "typescript/no-explicit-any",
+      "note": "unknown, parsed with a schema next line"
+    },
+    {
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 90,
+      "looks_like": "general/no-todo-without-ticket",
+      "note": "TODO carries a ticket key"
+    },
+    {
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 46,
+      "looks_like": "api/validate-input-at-boundary",
+      "note": "req.user is set by the auth middleware, not client input"
+    },
+    {
+      "file": "services/web-ts/src/routes/checkout.ts",
+      "line": 61,
+      "looks_like": "arch/no-business-logic-in-controllers",
+      "note": "status code chosen from the service result"
+    },
+    {
+      "file": "services/web-ts/src/services/checkoutService.ts",
+      "line": 82,
+      "looks_like": "naming/boolean-prefix",
+      "note": "a list of lines, not a boolean"
+    },
+    {
+      "file": "services/web-ts/src/config.ts",
+      "line": 35,
+      "looks_like": "config/no-hardcoded-urls",
+      "note": "local default inside the configuration module"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/export/CreditNoteCsvExporter.java",
+      "line": 37,
+      "looks_like": "java/no-system-out",
+      "note": "PrintWriter for the CSV file, not the console"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 86,
+      "looks_like": "money/integer-cents",
+      "note": "ratio applied and rounded back to long cents"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 84,
+      "looks_like": "logging/no-personal-data",
+      "note": "last four card digits are allowed"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/repository/RefundRepository.java",
+      "line": 53,
+      "looks_like": "arch/db-via-repository",
+      "note": "query inside a repository class"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/RefundService.java",
+      "line": 78,
+      "looks_like": "errors/no-swallowed-errors",
+      "note": "logged at warn with the exception and returns a FAILED refund"
+    },
+    {
+      "file": "services/billing-java/src/main/java/com/shop/billing/api/RefundController.java",
+      "line": 43,
+      "looks_like": "arch/no-business-logic-in-controllers",
+      "note": "status code chosen from the service result"
+    }
+  ],
+  "allowed": [
+    {
+      "rule_id": "python/no-print",
+      "file": "services/orders-py/app/cli/reconcile_refunds.py",
+      "line": 42
+    },
+    {
+      "rule_id": "typescript/no-explicit-any",
+      "file": "services/web-ts/src/clients/paymentsClient.ts",
+      "line": 54
+    },
+    {
+      "rule_id": "config/no-hardcoded-urls",
+      "file": "services/billing-java/src/main/java/com/shop/billing/client/PaymentGatewayClient.java",
+      "line": 18
+    }
+  ],
+  "old_violations": [
+    {
+      "rule_id": "python/no-print",
+      "file": "services/orders-py/app/services/orders_service.py",
+      "line": 43
+    },
+    {
+      "rule_id": "general/no-todo-without-ticket",
+      "file": "services/web-ts/src/services/cartService.ts",
+      "line": 13
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "file": "services/billing-java/src/main/java/com/shop/billing/service/InvoiceService.java",
+      "line": 52
+    }
+  ]
+}
