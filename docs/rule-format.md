@@ -15,6 +15,8 @@ Rules live in the repository they apply to, under `.codetenet/rules/`, one file 
 
 The path under `.codetenet/rules/`, without `.md`, is the rule's ID. CodeTenet finds `.codetenet/rules/` by walking up from the current folder to the root of the git repository.
 
+Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. The `/codetenet:propose-rules` skill in Claude Code drafts them from the repository's own code, each with an `## Evidence` section that lists files that follow the rule. `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
+
 ## The file
 
 A rule file starts with a YAML header between two `---` lines, followed by the body.

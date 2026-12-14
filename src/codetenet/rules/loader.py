@@ -33,14 +33,28 @@ def locate_rules_dir(start: Path) -> Path | None:
     The walk stops at the git root, the first folder that holds a ``.git`` entry.
     Returns ``None`` when there is no such folder.
     """
+    return locate_folder(start, RULES_DIR_PARTS)
+
+
+def locate_folder(start: Path, parts: tuple[str, ...]) -> Path | None:
+    """Return the folder ``parts`` (such as ``.codetenet/rules``) found from ``start``.
+
+    Walks up from ``start`` and stops at the git root, the first folder that
+    holds a ``.git`` entry. Returns ``None`` when there is no such folder.
+    """
     start = start.resolve()
     for folder in (start, *start.parents):
-        candidate = folder.joinpath(*RULES_DIR_PARTS)
+        candidate = folder.joinpath(*parts)
         if candidate.is_dir():
             return candidate
         if (folder / ".git").exists():
             break
     return None
+
+
+def is_rule_id(text: str) -> bool:
+    """Return whether ``text`` has the form of a rule ID, ``<namespace>/<slug>``."""
+    return _ID_RE.fullmatch(text) is not None
 
 
 def find_rules_dir(start: Path) -> Path:
@@ -203,7 +217,7 @@ def _required_text(header: dict[str, Any], name: str, where: str) -> str:
 
 def _check_id(header: dict[str, Any], expected: str, where: str) -> str:
     rule_id = _required_text(header, "id", where)
-    if not _ID_RE.fullmatch(rule_id):
+    if not is_rule_id(rule_id):
         raise CodeTenetError(
             f"{where}: the id '{rule_id}' is not of the form <namespace>/<slug> "
             "with lowercase letters, digits and hyphens."

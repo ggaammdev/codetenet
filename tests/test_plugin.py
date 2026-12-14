@@ -1,4 +1,4 @@
-"""Smoke tests for the Claude Code plugin's manifests and the check skill."""
+"""Smoke tests for the Claude Code plugin's manifests and skills."""
 
 import json
 from pathlib import Path
@@ -39,3 +39,30 @@ def test_check_skill_runs_only_codetenet_commands_and_edits_no_code():
     for command in ("codetenet --version", "codetenet prepare", "codetenet verify"):
         assert command in text
     assert "suggested_fix" in text
+
+
+def test_propose_rules_skill_runs_only_codetenet_commands():
+    text = (ROOT / "plugin" / "skills" / "propose-rules" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    header = yaml.safe_load(text.split("---")[1])
+    assert header["description"]
+    assert header["argument-hint"] == "[--draft-only]"
+    assert header["allowed-tools"] == [
+        "Bash(codetenet *)",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+    ]
+    assert "shell" not in header
+    for command in (
+        "codetenet survey",
+        "codetenet rules lint --rules-dir",
+        "codetenet check --paths",
+        "codetenet rules accept",
+        "codetenet rules reject",
+        "## Evidence",
+    ):
+        assert command in text

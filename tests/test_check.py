@@ -122,6 +122,7 @@ def test_must_violation_exits_1(repo, capsys):
     assert finding["source"] == "regex"
     assert finding["severity"] == "must"
     assert report["summary"]["must"] == 1
+    assert report["summary"]["by_rule"] == {"python/no-print": 1}
 
 
 def test_finding_carries_the_rules_do_example_as_suggested_fix(repo, capsys):

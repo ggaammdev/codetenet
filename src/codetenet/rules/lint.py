@@ -6,6 +6,7 @@ own examples, duplicate IDs and unknown language IDs.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,10 +38,19 @@ def lint_rules(rules_dir: Path) -> list[Problem]:
 
     Raises ``CodeTenetError`` only when the folder itself doesn't exist.
     """
+    return lint_files(rule_files(rules_dir), rules_dir)
+
+
+def lint_files(paths: Sequence[Path], rules_dir: Path) -> list[Problem]:
+    """Return every problem in the rule files ``paths``, which lie under ``rules_dir``.
+
+    The checks are those of ``lint_rules``; duplicate IDs are looked for among
+    ``paths`` only.
+    """
     problems: list[Problem] = []
     seen_ids: dict[str, str] = {}
     prefix = rules_dir_prefix(rules_dir)
-    for path in rule_files(rules_dir):
+    for path in paths:
         where = display_path(path, rules_dir, prefix)
         try:
             rule = load_rule_file(path, rules_dir, prefix)

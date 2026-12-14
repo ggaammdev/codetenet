@@ -28,6 +28,8 @@ claude --plugin-dir /path/to/codetenet/plugin
 
 Then type `/codetenet:check` (add `--base REF` to compare with another branch). The skill shows the verified report, with a suggested fix for each finding, and changes no code; you can then ask Claude to fix findings by number. After editing a skill, run `/reload-plugins` in the session.
 
+Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line.
+
 Validate the plugin and the marketplace from the project root:
 
 ```sh

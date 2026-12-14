@@ -8,6 +8,7 @@ CodeTenet only shows it; it never changes the developer's code.
 """
 
 import textwrap
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -140,6 +141,11 @@ def _severity_counts(findings: Iterable[Finding]) -> dict[str, int]:
     return counts
 
 
+def _rule_counts(findings: Iterable[Finding]) -> dict[str, int]:
+    """Return the number of findings per rule ID, for the rules with findings."""
+    return dict(sorted(Counter(finding.rule_id for finding in findings).items()))
+
+
 def finding_json(finding: Finding) -> dict[str, object]:
     """Return a finding as it appears in the JSON report."""
     return {
@@ -169,6 +175,7 @@ def report_json(report: Report) -> dict[str, object]:
             "rules_checked": report.scope.rules_checked,
             "findings": len(report.findings),
             **_severity_counts(report.findings),
+            "by_rule": _rule_counts(report.findings),
             "allowed": len(report.allowed),
             "ignored_allow_comments": len(report.ignored_allows),
             "dropped": dict(report.dropped),
