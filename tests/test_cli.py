@@ -19,5 +19,5 @@ def test_version_prints_0_1_0():
 
 
 def test_unimplemented_command_exits_2(capsys):
-    assert main(["survey"]) == 2
+    assert main(["rules", "accept"]) == 2
     assert "not implemented yet" in capsys.readouterr().err

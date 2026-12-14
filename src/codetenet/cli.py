@@ -14,6 +14,11 @@ from codetenet.checking.report import Report, report_json, report_text
 from codetenet.checking.verify import verify_run
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, Rule
+from codetenet.proposing.survey import (
+    run_survey,
+    survey_summary_json,
+    survey_summary_text,
+)
 from codetenet.rules.lint import lint_rules
 from codetenet.rules.loader import (
     find_rules_dir,
@@ -233,6 +238,15 @@ def _verify(args: argparse.Namespace) -> int:
     return EXIT_VIOLATIONS if report.has_must else EXIT_OK
 
 
+def _survey(args: argparse.Namespace) -> int:
+    run = run_survey(Path.cwd())
+    if args.json:
+        print(json.dumps(survey_summary_json(run), indent=2))
+    else:
+        print("\n".join(survey_summary_text(run)))
+    return EXIT_OK
+
+
 def _add_change_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--base",
@@ -317,7 +331,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="The run folder codetenet prepare printed.",
     )
     verify.add_argument("--json", action="store_true", help="Print JSON.")
-    _add_command(commands, "survey", "Summarise the repository for rule proposals.")
+    survey = _add_command(
+        commands, "survey", "Summarise the repository for rule proposals."
+    )
+    survey.set_defaults(func=_survey)
+    survey.add_argument("--json", action="store_true", help="Print JSON.")
     return parser
 
 

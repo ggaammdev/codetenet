@@ -1,1 +1,306 @@
-"""Summarise a repository for rule proposals."""
+"""Summarise a repository for rule proposals: ``codetenet survey``.
+
+``codetenet survey`` writes ``survey.md`` into a new run folder under
+``.codetenet/.runs/``: a compact, factual picture of the repository that a
+model reads to propose rules. It holds, in this order:
+
+- the files and lines per language,
+- the folder tree two levels deep,
+- the lint and format settings found, with what they set where that is simple
+  to read,
+- the guideline documents,
+- the IDs and titles of the existing rules, and the rule files that could not
+  be read,
+- a sample of source files with line numbers (see ``proposing/sample.py``).
+
+The same repository always gives the same ``survey.md``.
+"""
+
+import re
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+
+from codetenet.change.files import read_lines
+from codetenet.change.runs import create_run_dir
+from codetenet.proposing.inventory import ExistingRules, Survey, survey_repository
+from codetenet.proposing.sample import (
+    MAX_SAMPLE_LINES,
+    MIN_SAMPLE_LINES,
+    SourceFile,
+)
+
+SURVEY_FILE = "survey.md"
+MAX_TOP_FOLDERS = 30
+MAX_SUBFOLDERS = 12
+MAX_SETTINGS_FILES = 40
+MAX_OTHER_EXTENSIONS = 8
+
+INTRO = (
+    "A factual summary of this repository for proposing coding rules. Paths are "
+    "relative to the repository root. Read other files when a pattern needs "
+    "confirming."
+)
+
+_BACKTICKS_RE = re.compile(r"`{3,}")
+
+
+@dataclass(frozen=True)
+class SurveyRun:
+    """What ``run_survey`` wrote: the run folder, ``survey.md`` and its facts."""
+
+    run_dir: Path
+    survey_file: Path
+    survey: Survey
+
+
+def run_survey(start: Path) -> SurveyRun:
+    """Survey the repository that holds ``start`` and write ``survey.md``."""
+    survey = survey_repository(start)
+    lines = {
+        source.path: read_lines(survey.root / source.path) for source in survey.sample
+    }
+    text = render_survey(survey, lines)
+    run_dir = create_run_dir(survey.root)
+    survey_file = run_dir / SURVEY_FILE
+    survey_file.write_text(text, encoding="utf-8", newline="\n")
+    return SurveyRun(run_dir=run_dir, survey_file=survey_file, survey=survey)
+
+
+def render_survey(survey: Survey, lines: Mapping[str, Sequence[str]]) -> str:
+    """Return the Markdown text of ``survey.md``.
+
+    ``lines`` maps each sampled file's path to its lines, as ``read_lines``
+    returns them.
+    """
+    sections = [
+        f"# Repository survey: {survey.root.name}",
+        INTRO,
+        "## Languages",
+        *_languages(survey),
+        "## Folders",
+        *_folders(survey),
+        "## Lint and format settings",
+        *_settings(survey),
+        "## Guideline documents",
+        *_guidelines(survey),
+        "## Existing rules",
+        *_rules(survey.rules),
+        "## Sample files",
+        *_sample(survey, lines),
+    ]
+    return "\n\n".join(sections) + "\n"
+
+
+def language_stats(sources: Sequence[SourceFile]) -> dict[str, dict[str, int]]:
+    """Return the number of files and lines per language, by language name."""
+    stats: dict[str, dict[str, int]] = {}
+    for source in sorted(sources, key=lambda source: source.language):
+        entry = stats.setdefault(source.language, {"files": 0, "lines": 0})
+        entry["files"] += 1
+        entry["lines"] += source.lines
+    return stats
+
+
+def _counts(counter: Counter[str], limit: int | None = None) -> str:
+    ranked = sorted(counter.items(), key=lambda item: (-item[1], item[0]))
+    shown = ", ".join(f"{name} {count}" for name, count in ranked[:limit])
+    hidden = len(ranked) - len(ranked[:limit])
+    return f"{shown}, and {hidden} more" if hidden else shown
+
+
+def _languages(survey: Survey) -> list[str]:
+    stats = language_stats(survey.sources)
+    if stats:
+        rows = ["| Language | Files | Lines |", "|---|---:|---:|"]
+        rows += [
+            f"| {lang} | {s['files']} | {s['lines']} |" for lang, s in stats.items()
+        ]
+        blocks = ["\n".join(rows)]
+    else:
+        blocks = ["No Python, TypeScript, JavaScript or Java files."]
+    source_paths = {source.path for source in survey.sources}
+    others = Counter(
+        PurePosixPath(path).suffix.lower() or "(no extension)"
+        for path in survey.files
+        if path not in source_paths
+    )
+    if others:
+        total = sum(others.values())
+        blocks.append(
+            f"Other files: {total} ({_counts(others, MAX_OTHER_EXTENSIONS)})."
+        )
+    return blocks
+
+
+@dataclass
+class _Folder:
+    files: int = 0
+    languages: Counter[str] = field(default_factory=Counter)
+    folders: dict[str, "_Folder"] = field(default_factory=dict)
+
+    def add(self, language: str | None) -> None:
+        self.files += 1
+        if language is not None:
+            self.languages[language] += 1
+
+    def text(self) -> str:
+        languages = f" ({_counts(self.languages)})" if self.languages else ""
+        return f"{self.files} file(s){languages}"
+
+
+def _folders(survey: Survey) -> list[str]:
+    languages = {source.path: source.language for source in survey.sources}
+    tree = _Folder()
+    at_root = _Folder()
+    for path in survey.files:
+        folders = path.split("/")[:-1]
+        node = tree if folders else at_root
+        node.add(languages.get(path))
+        for name in folders[:2]:
+            node = node.folders.setdefault(name, _Folder())
+            node.add(languages.get(path))
+    lines = _folder_lines(tree.folders, MAX_TOP_FOLDERS, "")
+    if at_root.files:
+        lines.append(f"- files at the root: {at_root.text()}")
+    if not lines:
+        return ["No files."]
+    about = (
+        "Two levels deep, with the number of files and of source files per language."
+    )
+    return [about, "\n".join(lines)]
+
+
+def _folder_lines(folders: dict[str, _Folder], limit: int, indent: str) -> list[str]:
+    ranked = sorted(folders, key=lambda name: (-folders[name].files, name))
+    lines = []
+    for name in sorted(ranked[:limit]):
+        folder = folders[name]
+        lines.append(f"{indent}- `{name}/`: {folder.text()}")
+        lines += _folder_lines(folder.folders, MAX_SUBFOLDERS, indent + "  ")
+    hidden = ranked[limit:]
+    if hidden:
+        files = sum(folders[name].files for name in hidden)
+        lines.append(f"{indent}- and {len(hidden)} more folder(s) with {files} file(s)")
+    return lines
+
+
+def _settings(survey: Survey) -> list[str]:
+    if not survey.settings:
+        return ["None found."]
+    lines = [
+        f"- `{settings.path}` ({settings.tool}): {'; '.join(settings.details)}"
+        for settings in survey.settings[:MAX_SETTINGS_FILES]
+    ]
+    hidden = len(survey.settings) - MAX_SETTINGS_FILES
+    if hidden > 0:
+        lines.append(f"- and {hidden} more settings file(s)")
+    return ["\n".join(lines)]
+
+
+def _guidelines(survey: Survey) -> list[str]:
+    if not survey.guidelines:
+        return ["None found."]
+    return [
+        "\n".join(f"- `{doc.path}` ({doc.lines} lines)" for doc in survey.guidelines)
+    ]
+
+
+def _rules(existing: ExistingRules) -> list[str]:
+    if existing.folder is None:
+        return ["No `.codetenet/rules/` folder."]
+    count = len(existing.rules)
+    blocks = [f"{count} rule(s) in `{existing.folder}/`" + (":" if count else ".")]
+    if existing.rules:
+        blocks.append(
+            "\n".join(
+                f"- `{rule.id}`: {rule.title} ({rule.severity}, {rule.kind})"
+                for rule in existing.rules
+            )
+        )
+    if existing.broken:
+        blocks.append(
+            f"{len(existing.broken)} rule file(s) could not be read; "
+            "`codetenet rules lint` lists every problem:"
+        )
+        blocks.append(
+            "\n".join(
+                f"- `{problem.file}`: {problem.reason}" for problem in existing.broken
+            )
+        )
+    return blocks
+
+
+def _sample(survey: Survey, lines: Mapping[str, Sequence[str]]) -> list[str]:
+    candidates = sum(1 for source in survey.sources if source.lines >= MIN_SAMPLE_LINES)
+    if not survey.sample:
+        return [f"No source file has {MIN_SAMPLE_LINES} lines or more."]
+    about = (
+        f"{len(survey.sample)} of the {candidates} source files with "
+        f"{MIN_SAMPLE_LINES} lines or more, spread over languages and folders. "
+        f"A file longer than {MAX_SAMPLE_LINES} lines shows its first "
+        f"{MAX_SAMPLE_LINES}."
+    )
+    return [
+        about,
+        *(_sample_file(source, lines[source.path]) for source in survey.sample),
+    ]
+
+
+def _sample_file(source: SourceFile, file_lines: Sequence[str]) -> str:
+    shown = file_lines[:MAX_SAMPLE_LINES]
+    about = f"{source.language}, {len(file_lines)} lines"
+    if len(file_lines) > len(shown):
+        about += f"; the first {len(shown)} are shown"
+    width = len(str(len(shown)))
+    numbered = "\n".join(
+        f"{number:>{width}} | {text}" if text else f"{number:>{width}} |"
+        for number, text in enumerate(shown, start=1)
+    )
+    return "\n\n".join(
+        [f"### {source.path}", f"{about}.", _fenced(numbered, source.language)]
+    )
+
+
+def _fenced(text: str, language: str) -> str:
+    longest = max((len(run) for run in _BACKTICKS_RE.findall(text)), default=2)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}{language}\n{text}\n{fence}"
+
+
+def survey_summary_json(run: SurveyRun) -> dict[str, object]:
+    """Return the short summary ``codetenet survey --json`` prints."""
+    survey = run.survey
+    return {
+        "run_dir": str(run.run_dir),
+        "survey_file": str(run.survey_file),
+        "files": len(survey.files),
+        "languages": language_stats(survey.sources),
+        "settings_files": len(survey.settings),
+        "guideline_docs": len(survey.guidelines),
+        "rules": len(survey.rules.rules),
+        "broken_rule_files": len(survey.rules.broken),
+        "sample_files": len(survey.sample),
+    }
+
+
+def survey_summary_text(run: SurveyRun) -> list[str]:
+    """Return the short summary ``codetenet survey`` prints, as lines."""
+    survey = run.survey
+    stats = language_stats(survey.sources)
+    languages = ", ".join(f"{lang} {s['files']}" for lang, s in stats.items())
+    lines = [
+        f"Survey: {run.survey_file}",
+        f"{len(survey.files)} file(s); source files: {languages or 'none'}; "
+        f"{len(survey.sample)} in the sample.",
+        f"{len(survey.settings)} lint or format settings file(s), "
+        f"{len(survey.guidelines)} guideline document(s), "
+        f"{len(survey.rules.rules)} existing rule(s).",
+    ]
+    if survey.rules.broken:
+        lines.append(
+            f"{len(survey.rules.broken)} rule file(s) could not be read. Run "
+            "codetenet rules lint to see why, and fix them."
+        )
+    return lines

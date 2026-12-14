@@ -143,7 +143,8 @@ def untracked_files(root: Path) -> list[str]:
 def listed_files(root: Path, pathspecs: Sequence[str]) -> list[str]:
     """Return the tracked and untracked, not ignored, files under ``pathspecs``.
 
-    ``pathspecs`` are literal paths relative to ``root``.
+    ``pathspecs`` are literal paths relative to ``root``. With none, every such
+    file in the repository is returned.
     """
     output = _output(
         root,
