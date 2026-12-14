@@ -1,0 +1,335 @@
+"""Score check reports against the demo's answer key.
+
+Usage:
+    uv run python scripts/score.py REPORT.json... [--expected KEY.json] [--json]
+    uv run python scripts/score.py REPORT.json KEY.json
+
+The answer key defaults to demo/expected.json. Without --expected, a last
+positional argument whose file name ends in ``expected.json`` is taken as the
+key, so the two-argument form ``score.py <report.json> <expected.json>`` works.
+
+A report is a JSON list of findings, or a JSON object with a ``findings`` list.
+Each finding has ``rule_id``, ``file`` and ``line`` (``quote`` and
+``explanation`` are ignored here). File paths are compared with forward slashes
+and without a leading ``./``.
+
+Matching. A finding matches a planted violation of the key when the rule ID
+and the file are equal and the lines differ by at most 2. Each violation
+matches at most one finding and each finding at most one violation; pairs are
+taken greedily, closest lines first.
+
+Per report:
+- found: matched violations as a percent of all planted violations;
+- correct: matched findings as a percent of all reported findings
+  (n/a for an empty report);
+- traps: unmatched findings in the same file and within 2 lines of a trap,
+  for any rule;
+- old: unmatched findings with the rule and file of an old violation (in code
+  the change didn't touch) and within 2 lines of it;
+- allowed: the same for the lines with a ``codetenet: allow`` comment;
+- duplicates: other unmatched findings with the rule and file of a violation
+  that another finding already matched, within 2 lines of it;
+- other: every other unmatched finding (other false positives).
+Each unmatched finding is counted once, in the first of these groups it fits.
+
+Agreement, with several reports. Every finding gets a key
+(rule ID, file, anchor). The anchor is the planted violation it matched, else
+the closest planted violation with its rule and file within 2 lines (so a
+duplicate finding shares its violation's key), else a line cluster: the
+remaining lines of all reports with the same rule and file, sorted, where a
+gap of more than 2 lines starts a new cluster. Each report gives a set of keys
+(duplicates collapse). Agreement is the number of keys found in every report,
+as a percent of the number of keys found in any report.
+"""
+
+import argparse
+import json
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_EXPECTED = ROOT / "demo" / "expected.json"
+LINE_TOLERANCE = 2
+
+Key = tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class Finding:
+    """The parts of a reported finding that scoring uses."""
+
+    rule_id: str
+    file: str
+    line: int
+
+
+@dataclass
+class Score:
+    """The score of one report."""
+
+    name: str
+    findings: int
+    matched: int
+    planted: int
+    found_pct: float
+    correct_pct: float | None
+    traps: int
+    old: int
+    allowed: int
+    duplicates: int
+    other: int
+    keys: list[Key] = field(default_factory=list, repr=False)
+    unanchored: list[Finding] = field(default_factory=list, repr=False)
+
+
+def normalise_path(path: str) -> str:
+    """Forward slashes, no leading ``./``."""
+    path = path.strip().replace("\\", "/")
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+def load_findings(data: object) -> list[Finding]:
+    """Read findings from a parsed report: a list or an object with ``findings``."""
+    if isinstance(data, dict):
+        data = data.get("findings")
+    if not isinstance(data, list):
+        raise ValueError("a report must be a list of findings or have a findings list")
+    findings = []
+    for item in data:
+        if not isinstance(item, dict):
+            raise ValueError(f"a finding must be an object, got {item!r}")
+        findings.append(
+            Finding(
+                rule_id=str(item["rule_id"]).strip(),
+                file=normalise_path(str(item["file"])),
+                line=int(item["line"]),
+            )
+        )
+    return findings
+
+
+def load_report(path: Path) -> list[Finding]:
+    """Load the findings of one report file."""
+    return load_findings(json.loads(path.read_text(encoding="utf-8")))
+
+
+def load_expected(path: Path = DEFAULT_EXPECTED) -> dict[str, list[dict]]:
+    """Load the answer key with normalised file paths."""
+    key = json.loads(path.read_text(encoding="utf-8"))
+    for group in ("violations", "traps", "allowed", "old_violations"):
+        key.setdefault(group, [])
+        for entry in key[group]:
+            entry["file"] = normalise_path(entry["file"])
+    return key
+
+
+def _near(finding: Finding, entry: dict, same_rule: bool) -> bool:
+    if finding.file != entry["file"]:
+        return False
+    if same_rule and finding.rule_id != entry.get("rule_id"):
+        return False
+    return abs(finding.line - int(entry["line"])) <= LINE_TOLERANCE
+
+
+def match(findings: list[Finding], violations: list[dict]) -> dict[int, int]:
+    """Greedy one-to-one matching: finding index -> violation index."""
+    pairs = sorted(
+        (abs(finding.line - int(violation["line"])), v, f)
+        for f, finding in enumerate(findings)
+        for v, violation in enumerate(violations)
+        if _near(finding, violation, same_rule=True)
+    )
+    matched: dict[int, int] = {}
+    used: set[int] = set()
+    for _, v, f in pairs:
+        if f not in matched and v not in used:
+            matched[f] = v
+            used.add(v)
+    return matched
+
+
+def classify(finding: Finding, key: dict, matched_violations: list[dict]) -> str:
+    """The group of an unmatched finding: traps, old, allowed, duplicates or other."""
+    if any(_near(finding, trap, same_rule=False) for trap in key["traps"]):
+        return "traps"
+    groups = (
+        ("old", key["old_violations"]),
+        ("allowed", key["allowed"]),
+        ("duplicates", matched_violations),
+    )
+    for name, entries in groups:
+        if any(_near(finding, entry, same_rule=True) for entry in entries):
+            return name
+    return "other"
+
+
+def _nearest_violation(finding: Finding, violations: list[dict]) -> int | None:
+    """The index of the closest violation with the finding's rule and file."""
+    near = [
+        (abs(finding.line - int(violation["line"])), v)
+        for v, violation in enumerate(violations)
+        if _near(finding, violation, same_rule=True)
+    ]
+    return min(near)[1] if near else None
+
+
+def _percent(part: int, whole: int) -> float | None:
+    return round(100.0 * part / whole, 1) if whole else None
+
+
+def score_report(findings: list[Finding], key: dict, name: str = "report") -> Score:
+    """Score one report's findings against the answer key."""
+    violations = key["violations"]
+    matched = match(findings, violations)
+    matched_violations = [violations[v] for v in matched.values()]
+    counts = {"traps": 0, "old": 0, "allowed": 0, "duplicates": 0, "other": 0}
+    unmatched = [f for i, f in enumerate(findings) if i not in matched]
+    for finding in unmatched:
+        counts[classify(finding, key, matched_violations)] += 1
+    keys = [
+        (findings[f].rule_id, findings[f].file, f"violation-{v}")
+        for f, v in matched.items()
+    ]
+    unanchored = []
+    for finding in unmatched:
+        nearest = _nearest_violation(finding, violations)
+        if nearest is None:
+            unanchored.append(finding)
+        else:
+            keys.append((finding.rule_id, finding.file, f"violation-{nearest}"))
+    return Score(
+        name=name,
+        findings=len(findings),
+        matched=len(matched),
+        planted=len(violations),
+        found_pct=_percent(len(matched), len(violations)) or 0.0,
+        correct_pct=_percent(len(matched), len(findings)),
+        keys=keys,
+        unanchored=unanchored,
+        **counts,
+    )
+
+
+def _cluster_keys(scores: list[Score]) -> list[set[Key]]:
+    """Each report's key set, with unmatched findings anchored to line clusters."""
+    lines: dict[tuple[str, str], set[int]] = {}
+    for score in scores:
+        for finding in score.unanchored:
+            lines.setdefault((finding.rule_id, finding.file), set()).add(finding.line)
+    anchor: dict[tuple[str, str, int], str] = {}
+    for (rule_id, file), values in lines.items():
+        start = previous = None
+        for line in sorted(values):
+            if previous is None or line - previous > LINE_TOLERANCE:
+                start = line
+            anchor[(rule_id, file, line)] = f"lines-from-{start}"
+            previous = line
+    return [
+        set(score.keys)
+        | {
+            (f.rule_id, f.file, anchor[(f.rule_id, f.file, f.line)])
+            for f in score.unanchored
+        }
+        for score in scores
+    ]
+
+
+def agreement(scores: list[Score]) -> float | None:
+    """Percent of finding keys that appear in every report (see the docstring)."""
+    if len(scores) < 2:
+        return None
+    key_sets = _cluster_keys(scores)
+    union = set().union(*key_sets)
+    common = set.intersection(*key_sets)
+    return _percent(len(common), len(union)) if union else 100.0
+
+
+def summarise(scores: list[Score]) -> dict:
+    """Per-report scores, their average and the agreement, as plain data."""
+    rows = []
+    for score in scores:
+        row = asdict(score)
+        del row["keys"], row["unanchored"]
+        rows.append(row)
+    average = {column: _mean([row[column] for row in rows]) for _, column in COLUMNS}
+    return {"reports": rows, "average": average, "agreement_pct": agreement(scores)}
+
+
+def _mean(values: list[float | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    return round(sum(present) / len(present), 1) if present else None
+
+
+COLUMNS = (
+    ("findings", "findings"),
+    ("matched", "matched"),
+    ("found %", "found_pct"),
+    ("correct %", "correct_pct"),
+    ("traps", "traps"),
+    ("old", "old"),
+    ("allowed", "allowed"),
+    ("dup", "duplicates"),
+    ("other", "other"),
+)
+
+
+def format_table(summary: dict) -> str:
+    """A plain-text table of a summary from ``summarise``."""
+    rows = [(row["name"], row) for row in summary["reports"]]
+    if len(rows) > 1:
+        rows.append(("average", summary["average"]))
+    width = max(len("report"), *(len(name) for name, _ in rows))
+    header = "report".ljust(width) + "".join(f"  {t:>9}" for t, _ in COLUMNS)
+    lines = [header, "-" * len(header)]
+    for name, row in rows:
+        cells = "".join(f"  {_cell(row[column]):>9}" for _, column in COLUMNS)
+        lines.append(name.ljust(width) + cells)
+    planted = summary["reports"][0]["planted"] if summary["reports"] else 0
+    lines.append(f"planted violations: {planted}")
+    if summary["agreement_pct"] is not None:
+        lines.append(f"agreement: {summary['agreement_pct']}%")
+    return "\n".join(lines)
+
+
+def _cell(value: float | int | None) -> str:
+    return "n/a" if value is None else str(value)
+
+
+def score_files(reports: list[Path], expected: Path = DEFAULT_EXPECTED) -> dict:
+    """Load and score report files; return the summary."""
+    key = load_expected(expected)
+    scores = [score_report(load_report(path), key, path.name) for path in reports]
+    return summarise(scores)
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("paths", nargs="+", type=Path, help="report files")
+    parser.add_argument("--expected", type=Path, help="answer key")
+    parser.add_argument("--json", action="store_true", help="print JSON")
+    args = parser.parse_args(argv)
+    if args.expected is None:
+        last = args.paths[-1]
+        if len(args.paths) > 1 and last.name.endswith("expected.json"):
+            args.expected, args.paths = last, args.paths[:-1]
+        else:
+            args.expected = DEFAULT_EXPECTED
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        summary = score_files(args.paths, args.expected)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"score.py: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2) if args.json else format_table(summary))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
