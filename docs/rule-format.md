@@ -65,6 +65,8 @@ Files are read as UTF-8.
 
 Other header fields are not allowed, so a misspelt field name is reported instead of silently ignored. Write lists in YAML list syntax, for example `languages: [python, java]`.
 
+A rule applies to a changed file when the file's language is in `languages`, its path matches `paths` and it matches no glob in `exclude`. Globs are matched against the file's path relative to the repository root, with forward slashes. `codetenet check --explain` shows which rules apply to each changed file, and which rules apply to nothing in the change.
+
 ### Language IDs
 
 | Language ID | Extensions |

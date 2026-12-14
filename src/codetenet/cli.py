@@ -7,10 +7,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from codetenet import __version__
+from codetenet.change.files import find_change
 from codetenet.errors import CodeTenetError
-from codetenet.model import Rule
+from codetenet.model import Change, Rule
 from codetenet.rules.lint import lint_rules
 from codetenet.rules.loader import find_rules_dir, load_rules, rule_files
+from codetenet.rules.select import Selection, select_rules
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -89,6 +91,97 @@ def _rules_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _load_check(args: argparse.Namespace) -> tuple[Change, list[Rule], Selection]:
+    """Find the change and the rules, and select the rules for each file."""
+    paths = [Path(path) for path in args.paths] if args.paths else None
+    change = find_change(Path.cwd(), base=args.base, paths=paths)
+    rules = load_rules(_rules_dir(args))
+    return change, rules, select_rules(rules, change.files)
+
+
+def _change_text(change: Change) -> str:
+    if change.base is None:
+        return "Checked in full: the files named with --paths."
+    short = (change.merge_base or "")[:12]
+    return f"Base: {change.base} (merge base {short})."
+
+
+def _explain_lines(
+    change: Change, rules: list[Rule], selection: Selection
+) -> list[str]:
+    lines = [
+        _change_text(change),
+        f"{len(change.files)} changed file(s), {len(rules)} rule(s).",
+    ]
+    for file_rules in selection.files:
+        language = file_rules.file.language or "no language"
+        lines += ["", f"{file_rules.file.path} ({language})"]
+        lines += [
+            f"  {rule.id}  [{rule.severity}, {rule.kind}]" for rule in file_rules.rules
+        ] or ["  (no rules apply)"]
+    lines.append("")
+    if selection.unused:
+        lines.append("Rules that apply to nothing in this change:")
+        lines += [f"  {rule.id}" for rule in selection.unused]
+    else:
+        lines.append("Every rule applies to at least one changed file.")
+    return lines
+
+
+def _explain_json(change: Change, selection: Selection) -> dict[str, object]:
+    return {
+        "base": change.base,
+        "merge_base": change.merge_base,
+        "files": [
+            {
+                "path": file_rules.file.path,
+                "language": file_rules.file.language,
+                "rules": [rule.id for rule in file_rules.rules],
+            }
+            for file_rules in selection.files
+        ],
+        "unused_rules": [rule.id for rule in selection.unused],
+    }
+
+
+def _check(args: argparse.Namespace) -> int:
+    if not args.explain:
+        # The regex check itself comes with task 3.3.
+        return _not_implemented(args)
+    change, rules, selection = _load_check(args)
+    if args.json:
+        print(json.dumps(_explain_json(change, selection), indent=2))
+    else:
+        print("\n".join(_explain_lines(change, rules, selection)))
+    return EXIT_OK
+
+
+def _add_check_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--base",
+        metavar="REF",
+        help="Compare with this branch or commit. Default: base_branch in "
+        ".codetenet/config.toml, then origin/HEAD, main, master.",
+    )
+    parser.add_argument(
+        "--paths",
+        metavar="P",
+        nargs="+",
+        help="Check these files or folders in full instead of the change.",
+    )
+    parser.add_argument(
+        "--rules-dir",
+        metavar="DIR",
+        help="The rules folder. Default: .codetenet/rules/ found from here.",
+    )
+    parser.add_argument("--json", action="store_true", help="Print JSON.")
+    parser.add_argument(
+        "--explain",
+        action="store_true",
+        help="Show which rules apply to each changed file, without checking.",
+    )
+
+
 def _add_command(
     subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
     name: str,
@@ -124,7 +217,9 @@ def build_parser() -> argparse.ArgumentParser:
         )
     _add_command(rules_commands, "accept", "Accept proposed rules.", "rules accept")
 
-    _add_command(commands, "check", "Check the change with regex rules only.")
+    check = _add_command(commands, "check", "Check the change with regex rules only.")
+    check.set_defaults(func=_check)
+    _add_check_options(check)
     _add_command(commands, "prepare", "Run regex rules and write AI batches.")
     _add_command(commands, "verify", "Verify AI findings and print the report.")
     _add_command(commands, "survey", "Summarise the repository for rule proposals.")
