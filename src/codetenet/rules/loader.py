@@ -4,7 +4,8 @@ A rule file is Markdown with a YAML header. The header holds the rule's ID,
 title, severity, scope and optional regex pattern. The body holds the
 statement, a ``## Why`` section, and ``## Don't`` and ``## Do`` sections with
 fenced code examples. Every problem raises ``CodeTenetError`` with the file's
-path relative to the rules folder.
+path relative to the repository root (relative to the rules folder when it is
+not inside a git repository), with forward slashes.
 """
 
 import re
@@ -45,6 +46,31 @@ def find_rules_dir(start: Path) -> Path:
     )
 
 
+def find_git_root(start: Path) -> Path | None:
+    """Return the first folder from ``start`` upwards that holds a ``.git`` entry."""
+    start = start.resolve()
+    for folder in (start, *start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def rules_dir_prefix(rules_dir: Path) -> Path:
+    """Return the rules folder's path relative to the git root, for messages.
+
+    Outside a git repository this is ``Path()``, so paths in messages are
+    relative to the rules folder itself.
+    """
+    resolved = rules_dir.resolve()
+    root = find_git_root(resolved)
+    return resolved.relative_to(root) if root is not None else Path()
+
+
+def display_path(path: Path, rules_dir: Path, prefix: Path) -> str:
+    """Return how messages name ``path``: ``prefix`` joined with its rules path."""
+    return (prefix / path.relative_to(rules_dir)).as_posix()
+
+
 def rule_files(rules_dir: Path) -> list[Path]:
     """Return every ``.md`` file under ``rules_dir``, sorted by relative path."""
     if not rules_dir.is_dir():
@@ -61,13 +87,20 @@ def load_rules(rules_dir: Path) -> list[Rule]:
 
     Raises ``CodeTenetError`` for the first broken file.
     """
-    return [load_rule_file(path, rules_dir) for path in rule_files(rules_dir)]
+    prefix = rules_dir_prefix(rules_dir)
+    return [load_rule_file(path, rules_dir, prefix) for path in rule_files(rules_dir)]
 
 
-def load_rule_file(path: Path, rules_dir: Path) -> Rule:
-    """Load one rule file. ``path`` must be inside ``rules_dir``."""
+def load_rule_file(path: Path, rules_dir: Path, prefix: Path | None = None) -> Rule:
+    """Load one rule file. ``path`` must be inside ``rules_dir``.
+
+    ``prefix`` is the rules folder's path in messages; by default
+    ``rules_dir_prefix(rules_dir)``.
+    """
+    if prefix is None:
+        prefix = rules_dir_prefix(rules_dir)
     relative = path.relative_to(rules_dir).with_suffix("")
-    where = path.relative_to(rules_dir).as_posix()
+    where = display_path(path, rules_dir, prefix)
     text = _read_text(path, where)
     header_text, body_lines = _split_header(text, where)
     header = _parse_header(header_text, where)
@@ -94,9 +127,14 @@ def _read_text(path: Path, where: str) -> str:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise CodeTenetError(
-            f"{where}: the file is not valid UTF-8. ({error})"
+            f"{where}: the file is not valid UTF-8. Save it as UTF-8. ({error})"
         ) from error
-    return text.removeprefix("﻿")
+    except OSError as error:
+        raise CodeTenetError(
+            f"{where}: the file can't be read: {error.strerror or error}. "
+            "Check that it exists and is readable."
+        ) from error
+    return text.removeprefix("\ufeff")
 
 
 def _split_header(text: str, where: str) -> tuple[str, list[str]]:
@@ -219,7 +257,7 @@ def _check_statement(statement: str, where: str) -> str:
 
 
 def _section_key(heading: str) -> str:
-    return heading.strip().replace("’", "'").casefold()
+    return heading.strip().replace("\u2019", "'").casefold()
 
 
 def _fence_opening(line: str) -> str | None:

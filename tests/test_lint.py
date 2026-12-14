@@ -90,3 +90,20 @@ def test_list_command_text_and_json(tmp_path, capsys):
 def test_missing_rules_dir_exits_2(tmp_path, capsys):
     assert main(["rules", "list", "--rules-dir", str(tmp_path / "missing")]) == 2
     assert "does not exist" in capsys.readouterr().err
+
+
+def test_invalid_utf8_file_is_reported_by_name(tmp_path, capsys):
+    write_rule(tmp_path, "python/no-print", REGEX_RULE)
+    (tmp_path / "python" / "latin1.md").write_bytes(b"---\ntitle: caf\xe9\n---\n")
+    assert main(["rules", "lint", "--rules-dir", str(tmp_path)]) == 2
+    assert "python/latin1.md: the file is not valid UTF-8" in capsys.readouterr().out
+
+
+def test_paths_are_relative_to_the_git_root(tmp_path):
+    (tmp_path / ".git").mkdir()
+    rules_dir = tmp_path / ".codetenet" / "rules"
+    write_rule(rules_dir, "python/no-print", NO_MATCH)
+    problems = lint_rules(rules_dir)
+    assert [problem.file for problem in problems] == [
+        ".codetenet/rules/python/no-print.md"
+    ]

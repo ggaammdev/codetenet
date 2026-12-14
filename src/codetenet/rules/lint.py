@@ -11,7 +11,12 @@ from pathlib import Path
 
 from codetenet.errors import CodeTenetError
 from codetenet.model import LANGUAGE_EXTENSIONS, Rule
-from codetenet.rules.loader import load_rule_file, rule_files
+from codetenet.rules.loader import (
+    display_path,
+    load_rule_file,
+    rule_files,
+    rules_dir_prefix,
+)
 
 
 @dataclass(frozen=True)
@@ -19,7 +24,10 @@ class Problem:
     """One problem in a rule file."""
 
     file: str
-    """The file's path relative to the rules folder, with forward slashes."""
+    """The file's path relative to the repository root, with forward slashes.
+
+    Relative to the rules folder when it is not inside a git repository.
+    """
     reason: str
     """What is wrong and what to do about it."""
 
@@ -31,10 +39,11 @@ def lint_rules(rules_dir: Path) -> list[Problem]:
     """
     problems: list[Problem] = []
     seen_ids: dict[str, str] = {}
+    prefix = rules_dir_prefix(rules_dir)
     for path in rule_files(rules_dir):
-        where = path.relative_to(rules_dir).as_posix()
+        where = display_path(path, rules_dir, prefix)
         try:
-            rule = load_rule_file(path, rules_dir)
+            rule = load_rule_file(path, rules_dir, prefix)
         except CodeTenetError as error:
             reason = str(error).removeprefix(f"{where}: ")
             problems.append(Problem(where, reason))

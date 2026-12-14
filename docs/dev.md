@@ -23,7 +23,7 @@ Run these before every commit. CI runs the same checks on Linux, macOS and Windo
 ```sh
 uv run ruff check .                          # lint, including the architecture rules
 uv run ruff format --check .                 # formatting (use `uv run ruff format .` to fix)
-uv run lint-imports                          # no AI or network imports, and the layer order
+uv run lint-imports                          # no AI, network or subprocess imports, and the layer order
 uv run python scripts/check_module_length.py # at most 400 lines per module
 uv run pytest                                # smoke tests
 ```

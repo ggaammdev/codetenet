@@ -58,3 +58,14 @@ def test_agreement_and_two_argument_form(tmp_path, capsys):
     expected = str(ROOT / "demo" / "expected.json")
     assert score.main([str(first), expected]) == 0
     assert "correct %" in capsys.readouterr().out
+
+
+def test_absolute_paths_need_repo_root(tmp_path):
+    entry = KEY["violations"][0]
+    root = "C:\\work\\demo-repo"
+    report = tmp_path / "run-1.json"
+    absolute = finding(entry, file=root + "\\" + entry["file"].replace("/", "\\"))
+    report.write_text(json.dumps([absolute]), encoding="utf-8")
+    assert score.main([str(report)]) == 2
+    summary = score.score_files([report], repo_root=root)
+    assert summary["reports"][0]["matched"] == 1

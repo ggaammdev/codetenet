@@ -144,6 +144,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except CodeTenetError as error:
         print(f"codetenet: {error}", file=sys.stderr)
         return EXIT_USAGE
+    except OSError as error:
+        # Exit code 1 is reserved for must violations.
+        print(f"codetenet: a file operation failed: {error}", file=sys.stderr)
+        return EXIT_USAGE
 
 
 def run() -> None:

@@ -94,12 +94,13 @@ def _make_writable_and_retry(
 
 
 def prepare_out(out: Path) -> None:
-    """Make ``out`` an empty folder. Only folders under build/ are deleted."""
+    """Make ``out`` an empty folder. Only folders strictly inside build/ are deleted."""
     if out.exists():
-        if not out.resolve().is_relative_to(BUILD.resolve()):
+        resolved, build_dir = out.resolve(), BUILD.resolve()
+        if resolved == build_dir or not resolved.is_relative_to(build_dir):
             raise SystemExit(
-                f"{out} already exists and is not under {BUILD}. "
-                "Remove it yourself or choose another --out."
+                f"{out} already exists and is not a folder inside {BUILD}. "
+                "Remove it yourself or choose another --out, such as build/demo-repo."
             )
         shutil.rmtree(out, onexc=_make_writable_and_retry)
     out.mkdir(parents=True)

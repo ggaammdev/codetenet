@@ -2,6 +2,7 @@
 
 Usage:
     uv run python scripts/score.py REPORT.json... [--expected KEY.json] [--json]
+        [--repo-root DIR]
     uv run python scripts/score.py REPORT.json KEY.json
 
 The answer key defaults to demo/expected.json. Without --expected, a last
@@ -11,7 +12,9 @@ key, so the two-argument form ``score.py <report.json> <expected.json>`` works.
 A report is a JSON list of findings, or a JSON object with a ``findings`` list.
 Each finding has ``rule_id``, ``file`` and ``line`` (``quote`` and
 ``explanation`` are ignored here). File paths are compared with forward slashes
-and without a leading ``./``.
+and without a leading ``./``. They must be relative to the repository root;
+with --repo-root, absolute paths under that folder are made relative to it, and
+any other absolute path is an error.
 
 Matching. A finding matches a planted violation of the key when the rule ID
 and the file are equal and the lines differ by at most 2. Each violation
@@ -46,7 +49,7 @@ import argparse
 import json
 import sys
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EXPECTED = ROOT / "demo" / "expected.json"
@@ -83,15 +86,32 @@ class Score:
     unanchored: list[Finding] = field(default_factory=list, repr=False)
 
 
-def normalise_path(path: str) -> str:
-    """Forward slashes, no leading ``./``."""
+def _is_absolute(path: str) -> bool:
+    return path.startswith("/") or PureWindowsPath(path).is_absolute()
+
+
+def normalise_path(path: str, repo_root: str | None = None) -> str:
+    """Forward slashes, no leading ``./``, relative to ``repo_root``.
+
+    An absolute path is made relative to ``repo_root``; without ``repo_root``,
+    or outside it, it raises ValueError.
+    """
     path = path.strip().replace("\\", "/")
+    if _is_absolute(path):
+        root = None if repo_root is None else repo_root.replace("\\", "/").rstrip("/")
+        if root is None or not path.startswith(root + "/"):
+            hint = "pass --repo-root" if root is None else f"it is not under {root}"
+            raise ValueError(
+                f"the file path {path} is absolute; paths must be relative to the "
+                f"repository root ({hint})"
+            )
+        path = path[len(root) + 1 :]
     while path.startswith("./"):
         path = path[2:]
     return path
 
 
-def load_findings(data: object) -> list[Finding]:
+def load_findings(data: object, repo_root: str | None = None) -> list[Finding]:
     """Read findings from a parsed report: a list or an object with ``findings``."""
     if isinstance(data, dict):
         data = data.get("findings")
@@ -104,16 +124,16 @@ def load_findings(data: object) -> list[Finding]:
         findings.append(
             Finding(
                 rule_id=str(item["rule_id"]).strip(),
-                file=normalise_path(str(item["file"])),
+                file=normalise_path(str(item["file"]), repo_root),
                 line=int(item["line"]),
             )
         )
     return findings
 
 
-def load_report(path: Path) -> list[Finding]:
+def load_report(path: Path, repo_root: str | None = None) -> list[Finding]:
     """Load the findings of one report file."""
-    return load_findings(json.loads(path.read_text(encoding="utf-8")))
+    return load_findings(json.loads(path.read_text(encoding="utf-8")), repo_root)
 
 
 def load_expected(path: Path = DEFAULT_EXPECTED) -> dict[str, list[dict]]:
@@ -298,10 +318,16 @@ def _cell(value: float | int | None) -> str:
     return "n/a" if value is None else str(value)
 
 
-def score_files(reports: list[Path], expected: Path = DEFAULT_EXPECTED) -> dict:
+def score_files(
+    reports: list[Path],
+    expected: Path = DEFAULT_EXPECTED,
+    repo_root: str | None = None,
+) -> dict:
     """Load and score report files; return the summary."""
     key = load_expected(expected)
-    scores = [score_report(load_report(path), key, path.name) for path in reports]
+    scores = [
+        score_report(load_report(path, repo_root), key, path.name) for path in reports
+    ]
     return summarise(scores)
 
 
@@ -310,6 +336,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("paths", nargs="+", type=Path, help="report files")
     parser.add_argument("--expected", type=Path, help="answer key")
     parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument(
+        "--repo-root",
+        help="strip this folder from absolute file paths in the reports",
+    )
     args = parser.parse_args(argv)
     if args.expected is None:
         last = args.paths[-1]
@@ -323,7 +353,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        summary = score_files(args.paths, args.expected)
+        summary = score_files(args.paths, args.expected, args.repo_root)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"score.py: {error}", file=sys.stderr)
         return 2

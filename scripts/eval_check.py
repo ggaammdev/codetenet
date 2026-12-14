@@ -20,8 +20,10 @@ so the rules the model sees are only the demo's.
 
 Each run writes to --out-dir (default build/eval/): run-N.raw.json, the
 envelope printed by ``claude --output-format json``, and run-N.json, a report
-with the run's model, date, duration, cost and ``findings``. The runs are
-then scored together with score.py. A run that fails stops the evaluation.
+with the run's model, date, duration, cost and ``findings``. The runs of this
+invocation, and only those, are then scored together with score.py. A run that
+fails stops the evaluation. Reports made with different models are never
+scored together.
 
 --prepare-only builds the repository with its CLAUDE.md and runs nothing.
 --score-only scores the run-N.json files already in --out-dir.
@@ -184,8 +186,8 @@ def extract_findings(envelope: object) -> list[dict]:
     return structured
 
 
-def run_once(index: int, args: argparse.Namespace) -> bool:
-    """Run one evaluation; return False when it failed."""
+def run_once(index: int, args: argparse.Namespace) -> Path | None:
+    """Run one evaluation; return its report's path, or None when it failed."""
     repo = args.repo
     prepare_repo(repo)
     debug_log = None
@@ -207,19 +209,19 @@ def run_once(index: int, args: argparse.Namespace) -> bool:
         )
     except subprocess.TimeoutExpired:
         print(f"run {index}: timed out after {args.timeout_min} minutes")
-        return False
+        return None
     duration = round(time.monotonic() - started, 1)
     raw_path = args.out_dir / f"run-{index}.raw.json"
     raw_path.write_text(result.stdout, encoding="utf-8")
     if result.returncode != 0:
         print(f"run {index}: claude exited {result.returncode}\n{result.stderr}")
-        return False
+        return None
     try:
         envelope = json.loads(result.stdout)
         findings = extract_findings(envelope)
     except (json.JSONDecodeError, ValueError) as error:
         print(f"run {index}: can't read the findings ({error}); see {raw_path}")
-        return False
+        return None
     message = _result_message(envelope)
     report = {
         "mode": args.mode,
@@ -234,13 +236,28 @@ def run_once(index: int, args: argparse.Namespace) -> bool:
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     cost = report["cost_usd"]
     print(f"run {index}: {len(findings)} findings, {duration} s, cost {cost} USD")
-    return True
+    return report_path
 
 
 def saved_reports(out_dir: Path) -> list[Path]:
     """The run-N.json reports in ``out_dir``, in run order."""
     paths = [p for p in out_dir.glob("run-*.json") if not p.name.endswith(".raw.json")]
     return sorted(paths, key=lambda p: int(p.stem.split("-")[1]))
+
+
+def check_one_model(reports: list[Path]) -> None:
+    """Raise ValueError when the reports record different models."""
+    models: dict[str, list[str]] = {}
+    for path in reports:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        model = data.get("model") if isinstance(data, dict) else None
+        models.setdefault(str(model), []).append(path.name)
+    if len(models) > 1:
+        detail = "; ".join(f"{m}: {', '.join(names)}" for m, names in models.items())
+        raise ValueError(
+            f"the reports were made with different models ({detail}). "
+            "Score each model's reports separately."
+        )
 
 
 def parse_args() -> argparse.Namespace:
@@ -264,14 +281,23 @@ def main() -> int:
         print(f"Built {args.repo} with the rules in CLAUDE.md.")
         return 0
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    if not args.score_only:
+    if args.score_only:
+        reports = saved_reports(args.out_dir)
+    else:
+        reports = []
         for index in range(1, args.runs + 1):
-            if not run_once(index, args):
+            report = run_once(index, args)
+            if report is None:
                 return 1
-    reports = saved_reports(args.out_dir)
+            reports.append(report)
     if not reports:
         print(f"No run-N.json reports in {args.out_dir}.")
         return 1
+    try:
+        check_one_model(reports)
+    except (OSError, ValueError) as error:
+        print(f"eval_check.py: {error}", file=sys.stderr)
+        return 2
     print(score.format_table(score.score_files(reports)))
     return 0
 
