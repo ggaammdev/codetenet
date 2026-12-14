@@ -1,0 +1,59 @@
+name: Bug report
+description: A command fails, crashes or does something other than the docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For a finding that is wrong or missing, use the "Wrong or missed finding" template instead. Report a security vulnerability privately, never here: see [SECURITY.md](https://github.com/ggaammdev/codetenet/blob/main/SECURITY.md).
+
+        Strip private code and secrets from everything you paste: a small made-up example that shows the same problem is best.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, or the `/codetenet:` skill and its arguments, as short as you can make them.
+      placeholder: |
+        1. codetenet check --base main
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The error message or output. It is shown as code.
+      render: text
+  - type: input
+    id: codetenet-version
+    attributes:
+      label: CodeTenet version
+      description: The output of `codetenet --version`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`, if the problem is in a skill.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and Python version
+      placeholder: macOS 15, Python 3.12.8
+    validations:
+      required: true

@@ -1,0 +1,77 @@
+name: Wrong or missed finding
+description: The report flags code that follows the rule (a false positive), or misses code that breaks it.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks: reports like this one make the checks more precise.
+
+        **Strip private code first.** Paste only the rule and the few lines it is about, with names changed where needed. A small made-up example that shows the same thing is best.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - The report has a finding that is wrong (false positive)
+        - The report misses code that breaks a rule (missed finding)
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: The rule file
+      description: The whole rule file from `.codetenet/rules/`, or at least its header, statement and examples. Put a line of four backticks (````) before and after it so it shows as written.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The code
+      description: The lines the finding is about, or the lines that should have been found, with a few lines around them. Say which lines were changed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: What the report said
+      description: The finding as the report showed it, or "nothing" for a missed finding.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Why the code follows or breaks the rule.
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How you ran the check
+      options:
+        - "/codetenet:check in Claude Code"
+        - "codetenet check (regex rules only)"
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: codetenet-version
+    attributes:
+      label: CodeTenet version
+      description: The output of `codetenet --version`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`, for a check run in Claude Code.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The Claude model the session used, if you know it.

@@ -1,0 +1,33 @@
+# Security
+
+## Supported versions
+
+| Version | Supported |
+| ------- | --------- |
+| 0.1.x   | Yes       |
+
+Security fixes go into the newest 0.1.x release.
+
+## Reporting a vulnerability
+
+Report a vulnerability privately through GitHub's private vulnerability reporting: [open a private report](https://github.com/ggaammdev/codetenet/security/advisories/new). Never report it in a public issue, pull request or discussion.
+
+Please include:
+
+- What the problem is and what an attacker could do with it.
+- The steps, files or commands that show it, as small as you can make them.
+- The CodeTenet version (`codetenet --version`), the Claude Code version (`claude --version`), and your operating system.
+- Whether the problem is in the `codetenet` engine, the Claude Code plugin, or a rule file.
+
+Leave out private code and secrets; a made-up example that shows the same problem is enough. The report stays private while the problem is looked into and fixed.
+
+## What CodeTenet does and does not do
+
+These facts set the limits of what CodeTenet can expose. [How it works](docs/how-it-works.md#privacy) has the details.
+
+- **The engine makes no network calls and no AI calls.** It reads your repository through git and writes run folders under `.codetenet/.runs/`. There is no server, no account and no telemetry.
+- **The checked code is read as text.** The engine never runs, compiles or installs the code it checks.
+- **The skills run only `codetenet` commands.** They change none of your code: the check skill only shows a report, and the rule proposal skill writes only rule drafts into `.codetenet/proposed/`, which move to `.codetenet/rules/` only when you accept them. Any fix is ordinary Claude Code work that you ask for and review.
+- **Your code is only seen by the Claude Code you already use**, under your Claude account and its settings. CodeTenet sends it nowhere else.
+
+A problem that breaks one of these is a vulnerability: please report it as above.

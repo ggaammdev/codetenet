@@ -18,6 +18,12 @@ classifiers = [
 [project.scripts]
 codetenet = "codetenet.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/ggaammdev/codetenet"
+Documentation = "https://github.com/ggaammdev/codetenet/tree/main/docs"
+Repository = "https://github.com/ggaammdev/codetenet"
+Issues = "https://github.com/ggaammdev/codetenet/issues"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

@@ -21,6 +21,8 @@ def test_marketplace_lists_the_plugin_folder():
     plugin = _json(ROOT / "plugin" / ".claude-plugin" / "plugin.json")
     assert plugin["name"] == "codetenet"
     assert plugin["version"] == __version__
+    repo = "https://github.com/ggaammdev/codetenet"
+    assert plugin["repository"] == marketplace["plugins"][0]["repository"] == repo
 
 
 def test_check_skill_runs_only_codetenet_commands_and_edits_no_code():

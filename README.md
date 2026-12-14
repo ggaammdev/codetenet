@@ -67,7 +67,7 @@ pipx install codetenet
 Install the Claude Code plugin with its two skills:
 
 ```sh
-claude plugin marketplace add <owner>/codetenet
+claude plugin marketplace add ggaammdev/codetenet
 claude plugin install codetenet@codetenet
 ```
 
@@ -90,12 +90,14 @@ The checked code is read as text, never compiled or run. Supported languages: Py
 
 ## Documentation
 
-- [The five-minute demo](docs/demo.md): build the demo repository and check it.
-- [Writing rules](docs/writing-rules.md): good rules, regex or AI, examples, allowed exceptions, rule proposals.
-- [Rule format](docs/rule-format.md): the rule file, field by field.
-- [How it works](docs/how-it-works.md): the flow of a check, the safeguards against false findings, measured accuracy and privacy.
-- [Development](docs/dev.md): working on CodeTenet itself.
+- [The five-minute demo](https://github.com/ggaammdev/codetenet/blob/main/docs/demo.md): build the demo repository and check it.
+- [Writing rules](https://github.com/ggaammdev/codetenet/blob/main/docs/writing-rules.md): good rules, regex or AI, examples, allowed exceptions, rule proposals.
+- [Rule format](https://github.com/ggaammdev/codetenet/blob/main/docs/rule-format.md): the rule file, field by field.
+- [How it works](https://github.com/ggaammdev/codetenet/blob/main/docs/how-it-works.md): the flow of a check, the safeguards against false findings, measured accuracy and privacy.
+- [Development](https://github.com/ggaammdev/codetenet/blob/main/docs/dev.md): working on CodeTenet itself.
+- [Contributing](https://github.com/ggaammdev/codetenet/blob/main/CONTRIBUTING.md): reporting bugs and wrong findings, suggesting features, pull requests.
+- [Security](https://github.com/ggaammdev/codetenet/blob/main/SECURITY.md): reporting a vulnerability privately.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/ggaammdev/codetenet/blob/main/LICENSE).

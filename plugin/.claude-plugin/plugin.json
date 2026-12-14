@@ -5,6 +5,8 @@
   "author": {
     "name": "CodeTenet"
   },
+  "homepage": "https://github.com/ggaammdev/codetenet",
+  "repository": "https://github.com/ggaammdev/codetenet",
   "license": "Apache-2.0",
   "keywords": ["code-review", "coding-rules", "conventions", "lint"]
 }

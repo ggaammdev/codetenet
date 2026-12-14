@@ -8,7 +8,9 @@
     {
       "name": "codetenet",
       "source": "./plugin",
-      "description": "Check your change against your company's coding rules, with regex and AI, before you open a pull request."
+      "description": "Check your change against your company's coding rules, with regex and AI, before you open a pull request.",
+      "homepage": "https://github.com/ggaammdev/codetenet",
+      "repository": "https://github.com/ggaammdev/codetenet"
     }
   ]
 }

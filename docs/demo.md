@@ -21,7 +21,7 @@ codetenet --version
 Install the Claude Code plugin:
 
 ```sh
-claude plugin marketplace add <owner>/codetenet
+claude plugin marketplace add ggaammdev/codetenet
 claude plugin install codetenet@codetenet
 ```
 
@@ -32,7 +32,7 @@ To try the plugin from the clone of step 2 without installing it, skip these two
 The demo is part of the CodeTenet sources:
 
 ```sh
-git clone https://github.com/<owner>/codetenet.git
+git clone https://github.com/ggaammdev/codetenet.git
 cd codetenet
 ```
 
