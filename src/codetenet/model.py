@@ -1,10 +1,18 @@
-"""Data classes: CodeExample, Rule, ChangedFile, Change, Finding, BatchPart, Batch."""
+"""Data classes: CodeExample, Rule, ChangedFile, Change, Finding, BatchPart, Batch,
+Source, RuleException."""
 
 from dataclasses import dataclass
 from pathlib import Path
 
 SEVERITIES: tuple[str, ...] = ("must", "should")
 """Rule severities. A ``must`` violation makes a check fail."""
+
+REPOSITORY_LAYER = "repository"
+"""The layer name of a repository's own rules. No source may use it."""
+
+EXCEPTION_ACTIONS: tuple[str, ...] = ("off", "should")
+"""What a recorded exception does: switch a shared rule off, or lower it to
+``should``."""
 
 LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "python": (".py",),
@@ -167,3 +175,33 @@ class Batch:
     def code_lines(self) -> int:
         """The number of code lines the batch shows."""
         return sum(part.code_lines for part in self.parts)
+
+
+@dataclass(frozen=True)
+class Source:
+    """A shared rule set named in ``.codetenet/config.toml``: one layer.
+
+    ``git`` is the rules repository and ``folder`` the rule set's folder in
+    it, both as the config writes them; ``folder`` is ``""`` for the root.
+    ``paths`` holds globs that limit where the source's rules apply; empty
+    means the whole repository.
+    """
+
+    name: str
+    git: str
+    folder: str = ""
+    paths: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RuleException:
+    """A recorded exception to a shared rule, from ``.codetenet/config.toml``.
+
+    ``action`` is a value of ``EXCEPTION_ACTIONS``. ``paths`` holds the globs
+    of the files it covers; empty means the whole repository.
+    """
+
+    rule: str
+    action: str
+    reason: str
+    paths: tuple[str, ...] = ()

@@ -4,17 +4,17 @@ The change is the difference between ``git merge-base HEAD <base>`` and the
 working tree, plus untracked files that git doesn't ignore. With ``--paths``
 the named files and folders are checked in full. Binary files, files over
 1 MiB, deleted files, anything under ``.codetenet/``, the default excludes and
-the ``exclude`` setting in ``.codetenet/config.toml`` are always skipped.
+the ``exclude`` setting in ``.codetenet/config.toml`` (read by
+``change/config.py``) are always skipped.
 """
 
-import tomllib
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import pathspec
 
 from codetenet.change import git
+from codetenet.change.config import load_config
 from codetenet.change.diff import Ranges, parse_diff, whole_file
 from codetenet.errors import CodeTenetError
 from codetenet.model import LANGUAGE_EXTENSIONS, Change, ChangedFile
@@ -24,9 +24,6 @@ MAX_FILE_BYTES = 1024 * 1024
 
 BINARY_SNIFF_BYTES = 8000
 """A file with a NUL byte in its first bytes is binary, as git decides."""
-
-CONFIG_PARTS = (".codetenet", "config.toml")
-CONFIG_FIELDS = ("base_branch", "exclude")
 
 LOCK_FILES: tuple[str, ...] = (
     "*.lock",
@@ -58,73 +55,10 @@ _EXTENSION_LANGUAGES = {
 }
 
 
-@dataclass(frozen=True)
-class Config:
-    """Settings from ``.codetenet/config.toml``. Every setting is optional."""
-
-    base_branch: str | None = None
-    exclude: tuple[str, ...] = ()
-
-
 def language_for(path: str) -> str | None:
     """Return the language ID of ``path`` by its extension, or ``None``."""
     suffix = Path(path).suffix.lower()
     return _EXTENSION_LANGUAGES.get(suffix)
-
-
-def find_config(start: Path, root: Path) -> Path | None:
-    """Return ``.codetenet/config.toml`` found walking up from ``start`` to
-    ``root``, or ``None``."""
-    start = start.resolve()
-    for folder in (start, *start.parents):
-        candidate = folder.joinpath(*CONFIG_PARTS)
-        if candidate.is_file():
-            return candidate
-        if folder == root:
-            break
-    return None
-
-
-def load_config(start: Path, root: Path) -> Config:
-    """Read the settings, or return the defaults when there is no config file."""
-    path = find_config(start, root)
-    if path is None:
-        return Config()
-    where = path.relative_to(root).as_posix()
-    try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        raise CodeTenetError(
-            f"{where} is not valid TOML: {error}. Fix the file or remove it."
-        ) from error
-    unknown = sorted(set(data) - set(CONFIG_FIELDS))
-    if unknown:
-        raise CodeTenetError(
-            f"{where}: unknown setting(s) {', '.join(unknown)}. "
-            f"The settings are {', '.join(CONFIG_FIELDS)}."
-        )
-    return Config(
-        base_branch=_base_branch(data.get("base_branch"), where),
-        exclude=_exclude(data.get("exclude", []), where),
-    )
-
-
-def _base_branch(value: object, where: str) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str) or not value.strip():
-        raise CodeTenetError(
-            f'{where}: base_branch must be a branch name, for example "main".'
-        )
-    return value.strip()
-
-
-def _exclude(value: object, where: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise CodeTenetError(
-            f'{where}: exclude must be a list of globs, for example ["generated/**"].'
-        )
-    return tuple(value)
 
 
 def exclude_spec(patterns: Iterable[str] = ()) -> pathspec.PathSpec:

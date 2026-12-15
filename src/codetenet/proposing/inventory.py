@@ -13,10 +13,10 @@ from pathlib import Path, PurePosixPath
 import pathspec
 
 from codetenet.change import git
+from codetenet.change.config import load_config
 from codetenet.change.files import (
     exclude_spec,
     language_for,
-    load_config,
     read_lines,
     skip_reason,
 )

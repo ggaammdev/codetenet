@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from codetenet import __version__
+from codetenet.change.config import refuse_shared_rules
 from codetenet.change.files import find_change
 from codetenet.checking.explain import ai_rules_note, explain_json, explain_lines
 from codetenet.checking.prepare import prepare_run, summary_json, summary_text
@@ -44,6 +45,7 @@ this repository, or write your own: see docs/rule-format.md."""
 def _rules_dir(args: argparse.Namespace) -> Path:
     if args.rules_dir is not None:
         return Path(args.rules_dir)
+    refuse_shared_rules(Path.cwd())
     return find_rules_dir(Path.cwd())
 
 
@@ -144,6 +146,7 @@ def _load_check(
     if args.rules_dir is not None:
         rules_dir = Path(args.rules_dir)
     else:
+        refuse_shared_rules(Path.cwd())
         rules_dir = locate_rules_dir(Path.cwd())
         if rules_dir is None:
             return None
