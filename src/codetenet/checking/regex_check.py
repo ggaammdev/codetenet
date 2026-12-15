@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from codetenet.change.files import read_lines
+from codetenet.checking.exceptions import layer_facts, lower_findings
 from codetenet.checking.report import (
     CheckScope,
     Report,
@@ -22,6 +23,7 @@ from codetenet.checking.report import (
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, ChangedFile, Finding, Rule
+from codetenet.rules.layers import Layers
 from codetenet.rules.select import FileRules, Selection
 
 MAX_LINE_CHARS = 2000
@@ -77,9 +79,19 @@ def regex_rule_ids(
     ]
 
 
-def regex_report(change: Change, selection: Selection) -> Report:
-    """Run the regex rules on ``change``, apply allowed exceptions and report."""
-    findings = regex_findings(change.root, selection.files)
+def regex_report(
+    change: Change, selection: Selection, layers: Layers | None = None
+) -> Report:
+    """Run the regex rules on ``change``, apply recorded and allowed exceptions
+    and report.
+
+    ``layers`` gives the sources and the recorded exceptions; ``None`` with
+    ``--rules-dir``. Only the exceptions for regex rules affect this check.
+    """
+    facts = layer_facts(layers, selection, ("regex",))
+    findings = lower_findings(
+        regex_findings(change.root, selection.files), facts.exceptions
+    )
     checked = regex_rule_ids(selection.files)
     scope = CheckScope(
         base=change.base,
@@ -88,7 +100,8 @@ def regex_report(change: Change, selection: Selection) -> Report:
         rules_checked=len(frozenset().union(*(ids for _file, ids in checked))),
         files_without_rules=paths_without_rules(checked),
     )
-    return make_report(scope, apply_allowed_exceptions(change.root, checked, findings))
+    suppression = apply_allowed_exceptions(change.root, checked, findings)
+    return make_report(scope, suppression, layers=facts)
 
 
 def _line_findings(
@@ -110,6 +123,7 @@ def _line_findings(
             line=number,
             quote=text.strip(),
             suggested_fix=suggested_fix(rule.do_examples, file.language),
+            rule_source=rule.source,
         )
         for rule in rules
         if patterns[rule.id].search(text)

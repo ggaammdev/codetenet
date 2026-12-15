@@ -1,14 +1,70 @@
-"""The output of ``codetenet rules list``: a table of the rules, or JSON."""
+"""The output of ``codetenet rules list``: a table of the rules, or JSON.
 
+Also the lines that list recorded exceptions, which the check's report uses
+too.
+"""
+
+from collections.abc import Sequence
 from typing import Any
 
-from codetenet.model import Rule
+from codetenet.model import Rule, RuleException
 
 LOCKED_MARK = " (locked)"
+EVERYWHERE = "everywhere"
+
+
+def rules_json(
+    rules: Sequence[Rule], exceptions: Sequence[RuleException] = ()
+) -> list[dict[str, Any]]:
+    """Return the rules as ``rules list --json`` shows them.
+
+    Each rule lists the recorded exceptions for it, in the config's order.
+    """
+    return [
+        {
+            **rule_summary(rule),
+            "exceptions": [
+                {
+                    "action": exception.action,
+                    "reason": exception.reason,
+                    "paths": list(exception.paths),
+                }
+                for exception in exceptions
+                if exception.rule == rule.id
+            ],
+        }
+        for rule in rules
+    ]
+
+
+def list_lines(
+    rules: list[Rule], shared: bool, exceptions: Sequence[RuleException] = ()
+) -> list[str]:
+    """Return what ``rules list`` prints: the table, then every recorded exception."""
+    lines = rules_table(rules, shared)
+    if exceptions:
+        lines += ["", *exception_lines(exceptions)]
+    return lines
+
+
+def exception_lines(exceptions: Sequence[RuleException]) -> list[str]:
+    """Return a ``Recorded exceptions (N):`` heading and a line for each exception.
+
+    Each line holds the rule, the action, the paths (or ``everywhere``) and
+    the reason.
+    """
+    return [
+        f"Recorded exceptions ({len(exceptions)}):",
+        *(
+            f"  {exception.rule}  {exception.action}  "
+            f"{', '.join(exception.paths) or EVERYWHERE}  {exception.reason}"
+            for exception in exceptions
+        ),
+    ]
 
 
 def rule_summary(rule: Rule) -> dict[str, Any]:
-    """Return a rule as ``rules list --json`` shows it."""
+    """Return a rule as ``rules list --json`` shows it, without its exceptions."""
     return {
         "id": rule.id,
         "title": rule.title,
@@ -63,4 +119,4 @@ def _scope_text(rule: Rule) -> str:
         )
         if values
     ]
-    return "; ".join(parts) or "everywhere"
+    return "; ".join(parts) or EVERYWHERE

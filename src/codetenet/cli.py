@@ -24,7 +24,7 @@ from codetenet.proposing.survey import (
 )
 from codetenet.rules.layers import Layers, lint_layers, load_layers
 from codetenet.rules.lint import Problem, lint_rules
-from codetenet.rules.listing import rule_summary, rules_table
+from codetenet.rules.listing import list_lines, rules_json
 from codetenet.rules.loader import load_rules, no_rules_dir_error, rule_files
 from codetenet.rules.ruleset import lint_rule_sets
 from codetenet.rules.select import Selection, select_rules
@@ -83,15 +83,16 @@ def _rules_list(args: argparse.Namespace) -> int:
     if args.rules_dir is None:
         layers = _layers()
         rules_dir, rules, shared = layers.rules_dir, list(layers.rules), layers.shared
+        exceptions = layers.exceptions
     else:
         rules_dir = Path(args.rules_dir)
-        rules, shared = load_rules(rules_dir), False
+        rules, shared, exceptions = load_rules(rules_dir), False, ()
     if args.json:
-        print(json.dumps([rule_summary(rule) for rule in rules], indent=2))
+        print(json.dumps(rules_json(rules, exceptions), indent=2))
     elif not rules:
         print(f"No rules in {rules_dir}.")
     else:
-        print("\n".join(rules_table(rules, shared)))
+        print("\n".join(list_lines(rules, shared, exceptions)))
     return EXIT_OK
 
 
@@ -129,21 +130,23 @@ def _print_handled(outcome: str, action: str, handled: list[HandledRule]) -> Non
 
 def _load_check(
     args: argparse.Namespace,
-) -> tuple[Change, list[Rule], Selection] | None:
+) -> tuple[Change, list[Rule], Selection, Layers | None] | None:
     """Find the change and the rules, and select the rules for each file.
 
-    Returns ``None`` when no rules folder is given or found.
+    Returns ``None`` when no rules folder is given or found. The layers are
+    ``None`` with ``--rules-dir``.
     """
     paths = [Path(path) for path in args.paths] if args.paths else None
     change = find_change(Path.cwd(), base=args.base, paths=paths)
     if args.rules_dir is not None:
         rules = load_rules(Path(args.rules_dir))
-        return change, rules, select_rules(rules, change.files)
+        return change, rules, select_rules(rules, change.files), None
     layers = load_layers(Path.cwd())
     if layers is None:
         return None
     rules = list(layers.rules)
-    return change, rules, select_rules(rules, change.files, layers.sources)
+    selection = select_rules(rules, change.files, layers.sources, layers.exceptions)
+    return change, rules, selection, layers
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -151,14 +154,14 @@ def _check(args: argparse.Namespace) -> int:
     if loaded is None:
         print(NO_RULES_MESSAGE)
         return EXIT_OK
-    change, rules, selection = loaded
+    change, rules, selection, layers = loaded
     if args.explain:
         if args.json:
             print(json.dumps(explain_json(change, selection), indent=2))
         else:
             print("\n".join(explain_lines(change, rules, selection)))
         return EXIT_OK
-    report = regex_report(change, selection)
+    report = regex_report(change, selection, layers)
     _print_report(report, args.json)
     if not args.json:
         note = ai_rules_note(selection)
@@ -179,8 +182,8 @@ def _prepare(args: argparse.Namespace) -> int:
     if loaded is None:
         print(NO_RULES_MESSAGE)
         return EXIT_OK
-    change, _rules, selection = loaded
-    run = prepare_run(change, selection)
+    change, _rules, selection, layers = loaded
+    run = prepare_run(change, selection, layers)
     if args.json:
         print(json.dumps(summary_json(run), indent=2))
     else:

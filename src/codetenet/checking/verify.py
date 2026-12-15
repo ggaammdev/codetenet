@@ -17,8 +17,11 @@ only when:
 The files are read again from the working tree, which is the truth. Every
 other finding is dropped and counted by reason. The verified AI findings are
 merged with the regex findings, duplicates removed (same rule, file and
-line; the regex finding or the first answer wins), allowed exceptions
-applied, and the report is written to ``report.json`` in the run folder.
+line; the regex finding or the first answer wins), the recorded ``should``
+exceptions that ``request.json`` lists lower their rules' ``must`` findings,
+allowed exceptions are applied, and the report is written to ``report.json``
+in the run folder. It lists the sources and the recorded exceptions that
+``codetenet prepare`` recorded, so the config is not read again.
 The report lists every allow comment in the change for a rule that applies
 to its file, whether or not the AI reported a finding there, so the list
 doesn't depend on the AI. Each verified AI finding gets its rule's Do example
@@ -39,6 +42,7 @@ from codetenet.checking.answers import (
     load_regex_findings,
     load_run,
 )
+from codetenet.checking.exceptions import lower_findings
 from codetenet.checking.report import (
     CheckScope,
     Report,
@@ -121,6 +125,7 @@ class _Verifier:
             quote=answer.quote.strip(),
             explanation=answer.explanation.strip() or None,
             suggested_fix=suggested_fix(rule.do_examples, changed.language),
+            rule_source=rule.source,
         )
 
 
@@ -219,7 +224,7 @@ def verify_run(run_dir: Path) -> Report:
     run = load_run(run_dir)
     regex = load_regex_findings(run)
     ai, dropped = verify_answers(run)
-    merged = merge_findings(regex, ai, dropped)
+    merged = lower_findings(merge_findings(regex, ai, dropped), run.layers.exceptions)
     checked = [(file, run.file_rules[path]) for path, file in run.files.items()]
     scope = CheckScope(
         base=run.base,
@@ -232,6 +237,7 @@ def verify_run(run_dir: Path) -> Report:
         scope,
         apply_allowed_exceptions(run.root, checked, merged),
         {reason: dropped[reason] for reason in DROP_REASONS if dropped.get(reason)},
+        run.layers,
     )
     text = json.dumps(report_json(report), indent=2, ensure_ascii=False) + "\n"
     (run_dir / REPORT_FILE).write_text(text, encoding="utf-8", newline="\n")

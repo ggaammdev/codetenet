@@ -114,7 +114,10 @@ class Finding:
     finding, the whole line without surrounding whitespace). ``source`` is a
     value of ``FINDING_SOURCES``. ``explanation`` says why the line breaks
     the rule; regex findings have none. ``suggested_fix`` is the rule's Do
-    example shown as the way to fix it.
+    example shown as the way to fix it. ``rule_source`` is the rule's layer: a
+    source's name, or ``REPOSITORY_LAYER``. ``lowered_from`` is ``"must"``
+    when a recorded ``should`` exception lowered the finding to ``should``,
+    else ``None``.
     """
 
     rule_id: str
@@ -126,6 +129,8 @@ class Finding:
     quote: str
     explanation: str | None = None
     suggested_fix: CodeExample | None = None
+    rule_source: str = REPOSITORY_LAYER
+    lowered_from: str | None = None
 
 
 @dataclass(frozen=True)

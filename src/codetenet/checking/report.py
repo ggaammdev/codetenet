@@ -4,7 +4,10 @@ The same report serves ``codetenet check`` (regex findings only) and the
 final report of ``codetenet verify`` (regex and verified AI findings). It is
 shown as text, grouped by file, or as JSON with the same content. Each
 finding carries a suggested fix: one of its rule's Do examples, trimmed.
-CodeTenet only shows it; it never changes the developer's code.
+CodeTenet only shows it; it never changes the developer's code. With shared
+rule sets, the report also names each finding's rule set, the recorded
+exceptions that affected the check, and the rule sets' tags
+(``checking/exceptions.py``).
 """
 
 import textwrap
@@ -12,6 +15,14 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from codetenet.checking.exceptions import (
+    LayerFacts,
+    exceptions_json,
+    recorded_lines,
+    rule_sets_lines,
+    source_mark,
+    sources_json,
+)
 from codetenet.checking.suppress import AllowedException, IgnoredAllow, Suppression
 from codetenet.model import (
     LANGUAGE_EXTENSIONS,
@@ -77,7 +88,8 @@ class Report:
     that allow comments silence. ``allowed`` and ``ignored_allows`` list every
     allow comment in the change, with and without a reason, whether or not it
     silenced a finding. ``dropped`` counts AI findings the verification
-    dropped, by reason.
+    dropped, by reason. ``layers`` holds the sources and the recorded
+    exceptions that affected the check.
     """
 
     scope: CheckScope
@@ -85,6 +97,7 @@ class Report:
     allowed: tuple[AllowedException, ...] = ()
     ignored_allows: tuple[IgnoredAllow, ...] = ()
     dropped: Mapping[str, int] = field(default_factory=dict)
+    layers: LayerFacts = field(default_factory=LayerFacts)
 
     @property
     def has_must(self) -> bool:
@@ -108,6 +121,7 @@ def make_report(
     scope: CheckScope,
     suppression: Suppression,
     dropped: Mapping[str, int] | None = None,
+    layers: LayerFacts | None = None,
 ) -> Report:
     """Build a report from the findings left after allowed exceptions."""
     return Report(
@@ -116,6 +130,7 @@ def make_report(
         allowed=tuple(sorted(suppression.allowed, key=_comment_position)),
         ignored_allows=tuple(sorted(suppression.ignored, key=_comment_position)),
         dropped=dict(dropped or {}),
+        layers=layers or LayerFacts(),
     )
 
 
@@ -186,7 +201,9 @@ def finding_json(finding: Finding) -> dict[str, object]:
         "rule_id": finding.rule_id,
         "title": finding.title,
         "severity": finding.severity,
+        "lowered_from": finding.lowered_from,
         "source": finding.source,
+        "rule_source": finding.rule_source,
         "file": finding.file,
         "line": finding.line,
         "quote": finding.quote,
@@ -204,6 +221,7 @@ def report_json(report: Report) -> dict[str, object]:
     return {
         "base": report.scope.base,
         "merge_base": report.scope.merge_base,
+        "sources": sources_json(report.layers),
         "summary": {
             "files_checked": report.scope.files_checked,
             "files_with_rules": report.scope.files_with_rules,
@@ -213,6 +231,7 @@ def report_json(report: Report) -> dict[str, object]:
             "by_rule": _rule_counts(report.findings),
             "allowed": len(report.allowed),
             "ignored_allow_comments": len(report.ignored_allows),
+            "exceptions": len(report.layers.exceptions),
             "dropped": dict(report.dropped),
         },
         "findings": [finding_json(finding) for finding in report.findings],
@@ -229,6 +248,7 @@ def report_json(report: Report) -> dict[str, object]:
             {"rule_id": item.rule_id, "file": item.file, "line": item.line}
             for item in report.ignored_allows
         ],
+        "exceptions": exceptions_json(report.layers),
         "files_without_rules": list(report.scope.files_without_rules),
     }
 
@@ -241,22 +261,24 @@ def report_text(report: Report) -> list[str]:
         if finding.file != current:
             current = finding.file
             lines += ["", finding.file] if lines else [finding.file]
-        lines += _finding_lines(finding)
+        lines += _finding_lines(finding, source_mark(finding, report.layers))
     lines += _allowed_lines(report)
+    lines += recorded_lines(report.layers)
     lines += _ignored_lines(report)
     lines += _without_rules_lines(report.scope)
     if lines:
         lines.append("")
     lines.append(summary_line(report))
+    lines += rule_sets_lines(report.layers)
     # Each section after the findings starts with a blank line; without
     # findings, the report must not start with one.
     return lines[1:] if lines[0] == "" else lines
 
 
-def _finding_lines(finding: Finding) -> list[str]:
+def _finding_lines(finding: Finding, mark: str) -> list[str]:
     lines = [
         f"  {finding.line:>5}  {finding.severity:<6}  {finding.rule_id}  "
-        f"{finding.title}",
+        f"{finding.title}{mark}",
         f"         {finding.quote}",
     ]
     if finding.explanation:

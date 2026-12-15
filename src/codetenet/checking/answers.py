@@ -12,11 +12,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from codetenet.checking.exceptions import LayerFacts, layer_facts_from_json
 from codetenet.errors import CodeTenetError
 from codetenet.model import ChangedFile, CodeExample, Finding
 
 REQUEST_FILE = "request.json"
-REQUEST_VERSION = 2
+REQUEST_VERSION = 3
 
 ANSWER_FIELDS: dict[str, type] = {
     "rule_id": str,
@@ -51,11 +52,13 @@ class BatchFacts:
 
 @dataclass(frozen=True)
 class RuleFacts:
-    """The title, severity and Do examples of a rule that applies to the change."""
+    """The title, severity, Do examples and layer of a rule that applies to the
+    change."""
 
     title: str
     severity: str
     do_examples: tuple[CodeExample, ...]
+    source: str
 
 
 @dataclass(frozen=True)
@@ -63,7 +66,8 @@ class RunFacts:
     """What ``codetenet prepare`` recorded about a run in ``request.json``.
 
     ``file_rules`` maps each changed file's path to the IDs of the rules,
-    regex and AI, that apply to it.
+    regex and AI, that apply to it. ``layers`` holds the sources and the
+    recorded exceptions that affected the check.
     """
 
     run_dir: Path
@@ -75,6 +79,7 @@ class RunFacts:
     rules: Mapping[str, RuleFacts]
     batches: tuple[BatchFacts, ...]
     regex_findings_file: str
+    layers: LayerFacts
 
 
 @dataclass(frozen=True)
@@ -110,6 +115,7 @@ def _rule_facts(item: Mapping[str, object]) -> RuleFacts:
         title=str(item["title"]),
         severity=str(item["severity"]),
         do_examples=tuple(_example(example) for example in item["do_examples"]),
+        source=str(item["source"]),
     )
 
 
@@ -167,6 +173,7 @@ def load_run(run_dir: Path) -> RunFacts:
             rules={item["id"]: _rule_facts(item) for item in data["rules"]},
             batches=tuple(_batch(item) for item in data["batches"]),
             regex_findings_file=str(data["regex_findings_file"]),
+            layers=layer_facts_from_json(data["sources"], data["exceptions"]),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise CodeTenetError(
@@ -175,7 +182,7 @@ def load_run(run_dir: Path) -> RunFacts:
 
 
 def load_regex_findings(run: RunFacts) -> list[Finding]:
-    """Read the regex findings ``codetenet prepare`` saved, before allowed exceptions.
+    """Read the regex findings ``codetenet prepare`` saved, before exceptions.
 
     Every finding must be a regex finding: AI findings come only from the
     batches' answers, through verification.
@@ -203,6 +210,7 @@ def _regex_finding(item: Mapping[str, object]) -> Finding:
         line=int(item["line"]),
         quote=str(item["quote"]),
         suggested_fix=None if fix is None else _example(fix),
+        rule_source=str(item["rule_source"]),
     )
 
 
