@@ -268,3 +268,44 @@ def test_a_rule_set_that_needs_a_newer_codetenet_stops_every_command(repo, capsy
             "CodeTenet 99.0.0 or later"
         ) in out + err
         assert "Run uv tool upgrade codetenet, then try again." in out + err
+
+
+def test_survey_lists_the_shared_rules_with_their_source(repo, capsys):
+    (repo / "app.py").write_bytes(b"".join(b"allowed(%d)\n" % n for n in range(12)))
+    code, out, err = run(capsys, "survey", "--json")
+    assert (code, err) == (0, "")
+    summary = json.loads(out)
+    assert summary["rules"] == 4
+    text = Path(summary["survey_file"]).read_text(encoding="utf-8")
+    assert "1 rule(s) in `.codetenet/rules/`:\n\n- `naming/flags`" in text
+    assert (
+        "3 shared rule(s) in `.codetenet/shared/`, from the rule sets that "
+        "`.codetenet/config.toml` names. A rule of this repository can't have the "
+        "ID of one of them:\n\n"
+        "- `arch/layers`: Rule arch/layers (must, regex; source `company`)\n"
+        "- `money/cents`: Rule money/cents (must, regex; source `company`)\n"
+        "- `java/no-system-out`: Rule java/no-system-out (must, regex; source "
+        "`platform`)\n"
+    ) in text
+
+
+def test_accept_refuses_a_draft_with_a_shared_id_and_names_the_source(repo, capsys):
+    proposed = repo / ".codetenet" / "proposed"
+    clash = write_rule(proposed, "money/cents")
+    fine = write_rule(proposed, "naming/units")
+    code, out, err = run(capsys, "rules", "accept", "--all")
+    assert (code, out) == (2, "")
+    assert (
+        ".codetenet/proposed/money/cents.md: the shared rule "
+        '.codetenet/shared/company/rules/money/cents.md of the source "company" '
+        "has the id 'money/cents'."
+    ) in err
+    assert clash.is_file() and fine.is_file()
+    assert not (repo / ".codetenet" / "rules" / "naming" / "units.md").exists()
+
+    assert run(capsys, "rules", "accept", "naming/units")[0] == 0
+    assert (repo / ".codetenet" / "rules" / "naming" / "units.md").is_file()
+    assert not (
+        repo / ".codetenet" / "shared" / "company" / "rules" / "naming"
+    ).exists()
+    assert run(capsys, "rules", "lint")[0] == 0

@@ -15,7 +15,7 @@ allowed-tools:
 
 Draft coding rules from the conventions this repository's code already follows, for the developer to approve one by one. The `codetenet` command does the mechanical work: it surveys the repository and writes a sample of its code into part files, validates the drafts, counts where a regex draft would flag code today, and accepts or rejects drafts. Your part is to have sub-agents read the code, confirm what they find, write the drafts, and talk with the developer.
 
-This skill writes rule drafts and nothing else. Create and change files only in the `.codetenet/proposed/` folder. Don't change the developer's code, lint settings or any other file, don't move or delete rule files yourself (`codetenet rules accept` and `codetenet rules reject` do that), don't run git, and don't commit or push.
+This skill writes rule drafts and nothing else. Create and change files only in the `.codetenet/proposed/` folder. Don't change the developer's code, lint settings or any other file, don't move or delete rule files yourself (`codetenet rules accept` and `codetenet rules reject` do that), don't run git, and don't commit or push. Never run `codetenet rules sync`, and never write into `.codetenet/shared/`: it holds copies of shared rule sets that only that command writes, when the developer runs it.
 
 Arguments: `$ARGUMENTS`
 
@@ -31,9 +31,9 @@ Run `codetenet --version`. If the command is not found, tell the developer to in
 
 ## 2. Read the survey
 
-Run `codetenet survey`. If it fails (exit code 2), show its message and stop. Otherwise note the path of `survey.md` from its line `Survey: <path>`. The run folder is the folder `survey.md` is in. The repository root, `<root>` below, is the part of that path before `/.codetenet/`. Drafts go into `<root>/.codetenet/proposed/`.
+Run `codetenet survey`. If it fails (exit code 2), show its message and stop; when the message says to run `codetenet rules sync`, show it as it is and stop without running that command. Otherwise note the path of `survey.md` from its line `Survey: <path>`. The run folder is the folder `survey.md` is in. The repository root, `<root>` below, is the part of that path before `/.codetenet/`. Drafts go into `<root>/.codetenet/proposed/`.
 
-`survey.md` is short: read it whole. It gives the languages, the folders, the lint and format settings with the rules they enable, the guideline documents and the existing rules. Under `## Sample files` it lists the part files of the sample, `sample-01.md` and on, in the run folder; each holds whole source files of one language with line numbers. Don't read the part files yourself: step 3 gives each one to a sub-agent.
+`survey.md` is short: read it whole. It gives the languages, the folders, the lint and format settings with the rules they enable, the guideline documents and the existing rules: the repository's own, and, when `.codetenet/config.toml` names shared rule sets, the shared rules with their source. A shared rule is checked here already, although it is kept in another repository. When its title doesn't tell you what it asks, read its file, `<root>/.codetenet/shared/<source>/rules/<rule-id>.md`. Under `## Sample files` it lists the part files of the sample, `sample-01.md` and on, in the run folder; each holds whole source files of one language with line numbers. Don't read the part files yourself: step 3 gives each one to a sub-agent.
 
 Read the guideline documents the survey lists. A convention they state that the code also follows is a strong candidate; a convention they say a test or a tool already checks is enforced already. Glob `<root>/.codetenet/proposed/**/*.md` for drafts from an earlier run that are still waiting; read their IDs and titles.
 
@@ -83,7 +83,7 @@ Wait until every sub-agent has replied. If one fails, or replies without candida
 Drop it, with no draft and nothing listed, when it is:
 
 - something an existing lint or format setting in the survey already enforces, or that a guideline document says a test or a tool already checks;
-- the same thing as an existing rule or a waiting draft;
+- the same thing as an existing rule or a waiting draft. Existing rules include the shared rules the survey lists: never draft a shared rule again, under its ID or in other words, even when the code here follows it;
 - what formatters and linters handle by default, a basic that every competent developer follows anyway, or general advice such as "write clean code" or "add tests";
 - a convention followed in fewer than 3 files, only in tests, or only in generated code. The 3 files must follow the same practice: don't join different practices into one rule to reach 3 (the same practice written with each language's own tools is fine);
 - a convention the code breaks in many places.
@@ -98,7 +98,7 @@ Precision matters more than the number of rules. Every rule is checked on every 
 
 ## 5. Write the drafts
 
-Write each draft with the Write tool to `<root>/.codetenet/proposed/<namespace>/<slug>.md`. Its `id` is `<namespace>/<slug>`, lowercase letters, digits and hyphens, exactly the file's path under `proposed/` without `.md`. Name the namespace after the topic (`arch`, `errors`, `security`, `logging`, `money`, `time`, `config`, `naming`, `api`) or after the language for a language-specific rule (`python`, `typescript`, `java`). Don't overwrite a file that already exists in `.codetenet/proposed/` or `.codetenet/rules/`.
+Write each draft with the Write tool to `<root>/.codetenet/proposed/<namespace>/<slug>.md`. Its `id` is `<namespace>/<slug>`, lowercase letters, digits and hyphens, exactly the file's path under `proposed/` without `.md`. Name the namespace after the topic (`arch`, `errors`, `security`, `logging`, `money`, `time`, `config`, `naming`, `api`) or after the language for a language-specific rule (`python`, `typescript`, `java`). Don't overwrite a file that already exists in `.codetenet/proposed/` or `.codetenet/rules/`, and don't use the ID of a shared rule the survey lists: a draft is one of the repository's own rules, and `codetenet rules accept` refuses a draft with a shared rule's ID.
 
 The format:
 
@@ -189,6 +189,6 @@ When the developer answers:
 
 - **Edit:** change the draft with the Edit tool as asked, run steps 6 and 7 again, show the changed draft, and ask about it again.
 - **Reject:** run `codetenet rules reject <rule-id>...` with the rejected IDs.
-- **Accept:** run `codetenet rules accept <rule-id>...` with the accepted IDs. It lints them again and moves them to `.codetenet/rules/`. If it refuses, show its message, fix what it names if the developer agrees, and run it again.
+- **Accept:** run `codetenet rules accept <rule-id>...` with the accepted IDs. It lints them again and moves them to `.codetenet/rules/`. If it refuses, show its message, fix what it names if the developer agrees, and run it again. When it refuses a draft because a shared rule has its ID, read that shared rule: a draft that asks the same thing repeats it and should be rejected; one that asks something else needs another ID, so write it under the new ID's path and reject the old draft, if the developer agrees.
 
 Drafts the developer doesn't decide on stay in `.codetenet/proposed/`, where checks don't use them. When every decision is carried out, list the rules accepted (now in `.codetenet/rules/`, which the developer commits like any other change), the drafts rejected and the drafts still waiting, and stop.
