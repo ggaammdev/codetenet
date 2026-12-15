@@ -83,3 +83,31 @@ def test_hard_traps_and_allowed_lines_are_left_out(tmp_path):
     row = score.score_files([report], leave_out_allowed=True)["reports"][0]
     assert (row["allowed"], row["findings"]) == (1, 6)
     assert row["correct_pct"] == round(200 / 6, 1)
+
+
+def test_findings_on_extra_rules_are_wrong_and_listed(tmp_path):
+    extra_ids = score.load_extra_rules(score.DEFAULT_EXTRA_RULES)
+    assert len(extra_ids) == 24
+    hard_trap = KEY["hard_traps"][0]
+    findings = [
+        finding(KEY["violations"][0]),
+        # On a hard trap's line, but its rule is an extra rule: still wrong.
+        finding(hard_trap, rule_id="py-typing/annotated-signatures"),
+        finding(KEY["violations"][1], rule_id="py-time/utc-aware-datetimes"),
+    ]
+    report = tmp_path / "run-1.json"
+    report.write_text(json.dumps(findings), "utf-8")
+    plain = score.score_files([report], leave_out_allowed=True)
+    assert "extra_rules" not in plain and "extra_rules" not in plain["reports"][0]
+    summary = score.score_files(
+        [report], leave_out_allowed=True, extra_rules=score.DEFAULT_EXTRA_RULES
+    )
+    row = summary["reports"][0]
+    assert (row["matched"], row["findings"], row["extra_rules"]) == (1, 3, 2)
+    assert row["correct_pct"] == round(100 / 3, 1)
+    assert (row["hard_traps"], row["other"]) == (0, 0)
+    assert [(f["rule_id"], f["line"]) for f in summary["extra_rules"]] == [
+        ("py-typing/annotated-signatures", hard_trap["line"]),
+        ("py-time/utc-aware-datetimes", KEY["violations"][1]["line"]),
+    ]
+    assert "findings on extra rules (all wrong): 2" in score.format_table(summary)

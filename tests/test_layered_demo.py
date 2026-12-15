@@ -153,3 +153,21 @@ def test_exceptions_in_the_layered_demo(demos):
     refused = codetenet(copy, "check")
     assert refused.returncode == 2
     assert f'rule "{money}" is locked by the source "company"' in refused.stderr
+
+
+def test_layered_demo_with_the_extra_rules_as_a_fourth_source(tmp_path):
+    out = tmp_path / "demo-repo-layered"
+    args = ["--layered", "--extra-rules", "--out", str(out)]
+    built = run(ROOT, sys.executable, str(SCRIPT), *args)
+    assert built.returncode == 0, built.stdout + built.stderr
+    listed = codetenet(out, "rules", "list", "--json")
+    assert listed.returncode == 0, listed.stderr
+    rules = json.loads(listed.stdout)
+    extra = [rule for rule in rules if rule["source"] == "extra"]
+    assert (len(rules), len(extra)) == (36, 24)
+    assert all(rule["kind"] == "ai" and len(rule["languages"]) == 1 for rule in extra)
+    linted = codetenet(out, "rules", "lint")
+    assert linted.returncode == 0, linted.stdout + linted.stderr
+    assert "36 rules in 5 layer(s), no problems." in linted.stdout
+    lock = json.loads((out / LOCK).read_text(encoding="utf-8"))
+    assert [s["name"] for s in lock["sources"]][-1] == "extra"

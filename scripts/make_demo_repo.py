@@ -1,6 +1,7 @@
 """Build the demo git repository from demo/base/ and demo/change/.
 
-Usage: uv run python scripts/make_demo_repo.py [--layered] [--out FOLDER]
+Usage: uv run python scripts/make_demo_repo.py [--layered [--extra-rules]]
+           [--out FOLDER]
 
 The repository gets demo/base/ committed on `main`, then the branch
 `feature/checkout` with demo/change/ laid over it. Half of the changed files
@@ -21,6 +22,11 @@ config, the copies and the lock are committed on `main` with the project.
 Then the change is laid over it as in the plain demo. Last, the rules
 repository gets one more sentence in the `## Why` of python/no-print, tagged
 v1.1.0, so `codetenet rules sync --update` has an update to take.
+
+With --extra-rules the rules repository also holds demo/extra-rules/, the scale
+test's 24 extra AI rules, as the rule set extra/, and the demo repository names
+it as a fourth source, extra. The demo change follows those rules, so any
+finding on them is a false finding.
 """
 
 import argparse
@@ -114,6 +120,9 @@ LAYERS = (
 )
 OWN_RULES = ("naming/boolean-prefix",)
 """The layered demo repository's own rules, in .codetenet/rules/."""
+EXTRA_RULES = DEMO / "extra-rules"
+EXTRA_SOURCE = "extra"
+"""The scale test's fourth source: demo/extra-rules/ as the rule set extra/."""
 
 
 def git(repo: Path, *args: str) -> None:
@@ -235,8 +244,11 @@ def check_layers(demo_rules: Path) -> None:
         )
 
 
-def build_rules_repo(out: Path, demo_rules: Path) -> None:
-    """Build the rules repository in ``out``, with its rule sets tagged v1.0.0."""
+def build_rules_repo(out: Path, demo_rules: Path, extra_rules: bool = False) -> None:
+    """Build the rules repository in ``out``, with its rule sets tagged v1.0.0.
+
+    With ``extra_rules``, demo/extra-rules/ is copied in as the rule set extra/.
+    """
     prepare_out(out)
     init_repo(out)
     for layer in LAYERS:
@@ -244,6 +256,8 @@ def build_rules_repo(out: Path, demo_rules: Path) -> None:
         copy_files(demo_rules, rule_set / "rules", rule_files(layer.rules))
         manifest = rule_set / "codetenet-ruleset.toml"
         manifest.write_text(layer.manifest, encoding="utf-8", newline="\n")
+    if extra_rules:
+        copy_files(EXTRA_RULES, out / EXTRA_SOURCE, files_under(EXTRA_RULES))
     commit_all(out, RULES_MESSAGE)
     git(out, "tag", FIRST_TAG)
 
@@ -263,20 +277,23 @@ def tag_update(rules_repo: Path) -> None:
     git(rules_repo, "tag", UPDATE_TAG)
 
 
-def config_text() -> str:
-    """Return the layered demo's .codetenet/config.toml."""
+def config_text(extra_rules: bool = False) -> str:
+    """Return the layered demo's .codetenet/config.toml; ``extra`` last if asked."""
     blocks = [
         "# Shared rule sets: codetenet rules sync copies them to .codetenet/shared/."
     ]
-    for layer in LAYERS:
+    sources = [(layer.name, layer.folder, layer.paths) for layer in LAYERS]
+    if extra_rules:
+        sources.append((EXTRA_SOURCE, EXTRA_SOURCE, ()))
+    for name, folder, paths in sources:
         lines = [
             "[[sources]]",
-            f"name = {json.dumps(layer.name)}",
+            f"name = {json.dumps(name)}",
             f"git = {json.dumps(RULES_GIT)}",
-            f"folder = {json.dumps(layer.folder)}",
+            f"folder = {json.dumps(folder)}",
         ]
-        if layer.paths:
-            lines.append(f"paths = {json.dumps(list(layer.paths))}")
+        if paths:
+            lines.append(f"paths = {json.dumps(list(paths))}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks) + "\n"
 
@@ -298,9 +315,10 @@ def sync_rules(repo: Path) -> None:
         )
 
 
-def build_layered(out: Path) -> tuple[list[str], list[str]]:
+def build_layered(out: Path, extra_rules: bool = False) -> tuple[list[str], list[str]]:
     """Build the rules repository next to ``out`` and the layered demo in ``out``.
 
+    With ``extra_rules``, the scale test's extra rules are a fourth source.
     Return the committed and open files of the change.
     """
     base, change = DEMO / "base", DEMO / "change"
@@ -313,7 +331,7 @@ def build_layered(out: Path) -> tuple[list[str], list[str]]:
     check_layers(demo_rules)
     committed, uncommitted = split_change(base, change)
     prepare_out(out)
-    build_rules_repo(rules_repo, demo_rules)
+    build_rules_repo(rules_repo, demo_rules, extra_rules)
     init_repo(out)
     project = [
         path for path in files_under(base) if not path.startswith(f"{RULES_DIR}/")
@@ -321,7 +339,7 @@ def build_layered(out: Path) -> tuple[list[str], list[str]]:
     copy_files(base, out, project)
     copy_files(demo_rules, out / RULES_DIR, rule_files(OWN_RULES))
     (out / ".codetenet" / "config.toml").write_text(
-        config_text(), encoding="utf-8", newline="\n"
+        config_text(extra_rules), encoding="utf-8", newline="\n"
     )
     sync_rules(out)
     commit_all(out, BASE_MESSAGE)
@@ -338,18 +356,25 @@ def main() -> int:
         help="build the demo with shared rule sets, and its rules repository",
     )
     parser.add_argument(
+        "--extra-rules",
+        action="store_true",
+        help="with --layered: add demo/extra-rules/ as a fourth source, extra",
+    )
+    parser.add_argument(
         "--out",
         type=Path,
         help="folder to build (default: build/demo-repo, or build/demo-repo-layered "
         "with --layered; the rules repository goes next to it as demo-rules)",
     )
     args = parser.parse_args()
+    if args.extra_rules and not args.layered:
+        parser.error("--extra-rules needs --layered")
     if shutil.which("git") is None:
         print("git is not installed or not on the PATH.", file=sys.stderr)
         return 2
     if args.layered:
         out = args.out or LAYERED_OUT
-        committed, uncommitted = build_layered(out)
+        committed, uncommitted = build_layered(out, args.extra_rules)
         tags = f"{FIRST_TAG} and {UPDATE_TAG}"
         print(f"Built {out.parent / RULES_REPO} with the tags {tags}.")
         print(f"Built {out} on branch {BRANCH}, its rule sets synced at {FIRST_TAG}.")

@@ -2,7 +2,7 @@
 
 Usage:
     uv run python scripts/score.py REPORT.json... [--expected KEY.json] [--json]
-        [--repo-root DIR] [--leave-out-allowed]
+        [--repo-root DIR] [--leave-out-allowed] [--extra-rules [DIR]]
     uv run python scripts/score.py REPORT.json KEY.json
 
 The answer key defaults to demo/expected.json. Without --expected, a last
@@ -36,6 +36,12 @@ Per report:
 - other: every other unmatched finding (other false positives).
 Each unmatched finding is counted once, in the first of these groups it fits.
 
+Extra rules. With --extra-rules, the rules of a rule set that the demo change
+follows (default demo/extra-rules/, the scale test's extra rules) form one
+more group, extra_rules, checked before all the others: a finding on one of
+those rules is always wrong, wherever it is. It counts against correct and is
+never left out, and the summary lists each one with its report.
+
 Left out. Findings on hard traps are counted only under hard_traps: they are
 left out of findings, correct and agreement, because the hard traps are not
 part of the comparison with the baseline. With --leave-out-allowed, findings on
@@ -61,6 +67,7 @@ from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EXPECTED = ROOT / "demo" / "expected.json"
+DEFAULT_EXTRA_RULES = ROOT / "demo" / "extra-rules"
 LINE_TOLERANCE = 2
 
 Key = tuple[str, str, str]
@@ -91,9 +98,11 @@ class Score:
     duplicates: int
     other: int
     hard_traps: int = 0
+    extra_rules: int = 0
     keys: list[Key] = field(default_factory=list, repr=False)
     unanchored: list[Finding] = field(default_factory=list, repr=False)
     hard_trap_hits: set[int] = field(default_factory=set, repr=False)
+    extra_findings: list[Finding] = field(default_factory=list, repr=False)
 
 
 def _is_absolute(path: str) -> bool:
@@ -144,6 +153,17 @@ def load_findings(data: object, repo_root: str | None = None) -> list[Finding]:
 def load_report(path: Path, repo_root: str | None = None) -> list[Finding]:
     """Load the findings of one report file."""
     return load_findings(json.loads(path.read_text(encoding="utf-8")), repo_root)
+
+
+def load_extra_rules(rule_set: Path = DEFAULT_EXTRA_RULES) -> frozenset[str]:
+    """The IDs of the rules in a rule set folder: their paths under rules/."""
+    rules = rule_set / "rules"
+    if not rules.is_dir():
+        raise ValueError(f"{rule_set} is not a rule set: it has no rules/ folder")
+    return frozenset(
+        path.relative_to(rules).with_suffix("").as_posix()
+        for path in rules.rglob("*.md")
+    )
 
 
 def load_expected(path: Path = DEFAULT_EXPECTED) -> dict[str, list[dict]]:
@@ -227,8 +247,12 @@ def score_report(
     key: dict,
     name: str = "report",
     leave_out_allowed: bool = False,
+    extra_rules: frozenset[str] = frozenset(),
 ) -> Score:
-    """Score one report's findings against the answer key."""
+    """Score one report's findings against the answer key.
+
+    A finding on one of ``extra_rules`` is wrong wherever it is (see the docstring).
+    """
     violations = key["violations"]
     matched = match(findings, violations)
     matched_violations = [violations[v] for v in matched.values()]
@@ -236,9 +260,13 @@ def score_report(
         ("traps", "hard_traps", "old", "allowed", "duplicates", "other"), 0
     )
     left_out_groups = {"hard_traps", "allowed"} if leave_out_allowed else {"hard_traps"}
-    unmatched, left_out = [], []
+    unmatched, left_out, extra = [], [], []
     for index, finding in enumerate(findings):
         if index in matched:
+            continue
+        if finding.rule_id in extra_rules:
+            extra.append(finding)
+            unmatched.append(finding)
             continue
         group = classify(finding, key, matched_violations)
         counts[group] += 1
@@ -265,6 +293,8 @@ def score_report(
         keys=keys,
         unanchored=unanchored,
         hard_trap_hits=_hard_trap_hits(left_out, key),
+        extra_rules=len(extra),
+        extra_findings=extra,
         **counts,
     )
 
@@ -303,24 +333,41 @@ def agreement(scores: list[Score]) -> float | None:
     return _percent(len(common), len(union)) if union else 100.0
 
 
-def summarise(scores: list[Score], key: dict | None = None) -> dict:
-    """Per-report scores, their average, the agreement and the hard traps."""
+def summarise(
+    scores: list[Score], key: dict | None = None, extra_rules: bool = False
+) -> dict:
+    """Per-report scores, their average, the agreement and the hard traps.
+
+    With ``extra_rules``, each row has an ``extra_rules`` count and the summary
+    lists the findings on extra rules (``extra_rules``); without, neither is there.
+    """
     rows = []
     for score in scores:
         row = asdict(score)
         del row["keys"], row["unanchored"], row["hard_trap_hits"]
+        del row["extra_findings"]
+        if not extra_rules:
+            del row["extra_rules"]
         rows.append(row)
-    average = {column: _mean([row[column] for row in rows]) for _, column in COLUMNS}
+    columns = _columns(extra_rules)
+    average = {column: _mean([row[column] for row in rows]) for _, column in columns}
     hard_traps = [
         {**trap, "reported_in": sum(index in s.hard_trap_hits for s in scores)}
         for index, trap in enumerate((key or {}).get("hard_traps", []))
     ]
-    return {
+    summary = {
         "reports": rows,
         "average": average,
         "agreement_pct": agreement(scores),
         "hard_traps": hard_traps,
     }
+    if extra_rules:
+        summary["extra_rules"] = [
+            {"report": score.name, **asdict(finding)}
+            for score in scores
+            for finding in score.extra_findings
+        ]
+    return summary
 
 
 def _mean(values: list[float | None]) -> float | None:
@@ -340,6 +387,11 @@ COLUMNS = (
     ("other", "other"),
     ("hard", "hard_traps"),
 )
+EXTRA_COLUMN = ("extra", "extra_rules")
+
+
+def _columns(extra_rules: bool) -> tuple[tuple[str, str], ...]:
+    return (*COLUMNS, EXTRA_COLUMN) if extra_rules else COLUMNS
 
 
 def format_table(summary: dict) -> str:
@@ -347,18 +399,30 @@ def format_table(summary: dict) -> str:
     rows = [(row["name"], row) for row in summary["reports"]]
     if len(rows) > 1:
         rows.append(("average", summary["average"]))
+    columns = _columns("extra_rules" in summary)
     width = max(len("report"), *(len(name) for name, _ in rows))
-    header = "report".ljust(width) + "".join(f"  {t:>9}" for t, _ in COLUMNS)
+    header = "report".ljust(width) + "".join(f"  {t:>9}" for t, _ in columns)
     lines = [header, "-" * len(header)]
     for name, row in rows:
-        cells = "".join(f"  {_cell(row[column]):>9}" for _, column in COLUMNS)
+        cells = "".join(f"  {_cell(row[column]):>9}" for _, column in columns)
         lines.append(name.ljust(width) + cells)
     planted = summary["reports"][0]["planted"] if summary["reports"] else 0
     lines.append(f"planted violations: {planted}")
     if summary["agreement_pct"] is not None:
         lines.append(f"agreement: {summary['agreement_pct']}%")
     lines += _hard_trap_lines(summary.get("hard_traps", []), len(summary["reports"]))
+    if "extra_rules" in summary:
+        lines += _extra_rule_lines(summary["extra_rules"])
     return "\n".join(lines)
+
+
+def _extra_rule_lines(findings: list[dict]) -> list[str]:
+    """One line per finding on an extra rule: report, rule, file and line."""
+    lines = [f"findings on extra rules (all wrong): {len(findings)}"]
+    for finding in findings:
+        where = f"{finding['file']}:{finding['line']}"
+        lines.append(f"  {finding['report']}: {finding['rule_id']} at {where}")
+    return lines
 
 
 def _hard_trap_lines(hard_traps: list[dict], reports: int) -> list[str]:
@@ -385,14 +449,21 @@ def score_files(
     expected: Path = DEFAULT_EXPECTED,
     repo_root: str | None = None,
     leave_out_allowed: bool = False,
+    extra_rules: Path | None = None,
 ) -> dict:
-    """Load and score report files; return the summary."""
+    """Load and score report files; return the summary.
+
+    ``extra_rules`` is a rule set folder whose rules the change follows.
+    """
     key = load_expected(expected)
+    extra = frozenset() if extra_rules is None else load_extra_rules(extra_rules)
     scores = [
-        score_report(load_report(path, repo_root), key, path.name, leave_out_allowed)
+        score_report(
+            load_report(path, repo_root), key, path.name, leave_out_allowed, extra
+        )
         for path in reports
     ]
-    return summarise(scores, key)
+    return summarise(scores, key, extra_rules is not None)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -409,6 +480,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="leave findings on allowed lines out of findings, correct and agreement",
     )
+    parser.add_argument(
+        "--extra-rules",
+        nargs="?",
+        type=Path,
+        const=DEFAULT_EXTRA_RULES,
+        metavar="DIR",
+        help="count findings on the rules of this rule set as wrong and list them "
+        "(default: demo/extra-rules)",
+    )
     args = parser.parse_args(argv)
     if args.expected is None:
         last = args.paths[-1]
@@ -423,7 +503,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         summary = score_files(
-            args.paths, args.expected, args.repo_root, args.leave_out_allowed
+            args.paths,
+            args.expected,
+            args.repo_root,
+            args.leave_out_allowed,
+            args.extra_rules,
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"score.py: {error}", file=sys.stderr)

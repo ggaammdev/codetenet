@@ -5,6 +5,8 @@ Usage:
         [--out-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode codetenet --runs 3 [--model ID]
         [--out-dir DIR] [--baseline-dir DIR] [--timeout-min N] [--debug-logs]
+    uv run python scripts/eval_check.py --mode codetenet --layered --extra-rules
+        --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode baseline --prepare-only
     uv run python scripts/eval_check.py --mode MODE --score-only [--out-dir DIR]
         [--baseline-dir DIR]
@@ -44,6 +46,19 @@ scored the same way and compared with the check runs against the accuracy
 targets: found, correct and agreement at least 95%, and the check at least as
 good as the baseline on found and correct, and better on one.
 
+With --layered (codetenet mode only), each run builds the layered demo
+instead (make_demo_repo.py --layered, default build/demo-repo-layered/, its
+rules repository next to it), and the allowed tools also include Agent, so the
+check skill's sub-agents are allowed explicitly. With --extra-rules as well, the
+layered demo has the scale test's extra rules (demo/extra-rules/) as a fourth
+source, extra. The demo change follows those rules, so score.py counts every
+finding on them as wrong and lists them; the runs are then measured against the
+scale test's targets instead of a baseline: found, correct and agreement at
+least 90%.
+
+Each check run's run-N.json also records the Claude Code version and the
+number of AI batches the engine wrote.
+
 --prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
 runs nothing. --score-only scores the run-N.json files already in --out-dir.
 """
@@ -80,7 +95,9 @@ BASELINE_PROMPT = (
 ALLOWED_TOOLS = ("Bash(git *)", "Read", "Glob", "Grep")
 CHECK_PROMPT = "/codetenet:check"
 CHECK_TOOLS = ("Bash(codetenet *)", "Read", "Write", "Edit", "Glob", "Grep")
+LAYERED_TOOLS = (*CHECK_TOOLS, "Agent")
 TARGET_PCT = 95.0
+SCALE_TARGET_PCT = 90.0
 RUN_REPORT_RE = re.compile(r"run-(\d+)\.json")
 
 FINDING_SCHEMA = {
@@ -156,20 +173,42 @@ def parent_memory_files(repo: Path) -> list[str]:
     return found
 
 
-def claude_command(
-    model: str, repo: Path, debug_log: Path | None, mode: str = "baseline"
-) -> list[str]:
-    """The headless ``claude -p`` command of one run of ``mode``."""
+def claude_path() -> str:
+    """The path of the claude command."""
     claude = shutil.which("claude")
     if claude is None:
         raise SystemExit("The claude command is not on the PATH.")
+    return claude
+
+
+def claude_version() -> str:
+    """The output of ``claude --version``, for the run reports."""
+    result = subprocess.run(
+        [claude_path(), "--version"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.stdout.strip() or f"unknown (exit {result.returncode})"
+
+
+def claude_command(
+    model: str, repo: Path, debug_log: Path | None, mode: str = "baseline"
+) -> list[str]:
+    """The headless ``claude -p`` command of one run of ``mode``.
+
+    ``mode`` is ``baseline``, ``codetenet`` or ``layered`` (the check with Agent).
+    """
+    claude = claude_path()
     settings = {
         "claudeMdExcludes": parent_memory_files(repo),
         "autoMemoryEnabled": False,
     }
-    if mode == "codetenet":
+    if mode in ("codetenet", "layered"):
         command = [claude, "-p", CHECK_PROMPT, "--plugin-dir", str(PLUGIN_DIR)]
-        tools = CHECK_TOOLS
+        tools = LAYERED_TOOLS if mode == "layered" else CHECK_TOOLS
     else:
         command = [claude, "-p", BASELINE_PROMPT]
         command += ["--json-schema", json.dumps(FINDING_SCHEMA)]
@@ -234,8 +273,10 @@ def collect_check_report(repo: Path, out_dir: Path, index: int) -> dict:
         if path.name == "report.json" or path.name.startswith("findings-"):
             shutil.copyfile(path, out_dir / f"run-{index}.{path.name}")
     report = json.loads((newest / "report.json").read_text(encoding="utf-8"))
+    request = json.loads((newest / "request.json").read_text(encoding="utf-8"))
     return {
         "run_folder": newest.name,
+        "batches": len(request["batches"]),
         "summary": report["summary"],
         "findings": report["findings"],
     }
@@ -248,17 +289,25 @@ def run_body(args: argparse.Namespace, envelope: object, index: int) -> dict:
     return {"findings": extract_findings(envelope)}
 
 
+def build_repo(args: argparse.Namespace) -> None:
+    """Build the repository of one run fresh, as the mode and options say."""
+    if args.mode == "baseline":
+        prepare_repo(args.repo)
+    elif args.layered:
+        make_demo_repo.build_layered(args.repo, args.extra_rules)
+    else:
+        make_demo_repo.build(args.repo)
+
+
 def run_once(index: int, args: argparse.Namespace) -> Path | None:
     """Run one evaluation; return its report's path, or None when it failed."""
     repo = args.repo
-    if args.mode == "codetenet":
-        make_demo_repo.build(repo)
-    else:
-        prepare_repo(repo)
+    build_repo(args)
     debug_log = None
     if args.debug_logs:
         debug_log = (args.out_dir / f"run-{index}.debug.log").resolve()
-    command = claude_command(args.model, repo, debug_log, args.mode)
+    mode = "layered" if args.layered else args.mode
+    command = claude_command(args.model, repo, debug_log, mode)
     started, date = time.monotonic(), datetime.now(UTC).isoformat(timespec="seconds")
     print(f"run {index}: claude -p in {repo} with {args.model} ...", flush=True)
     try:
@@ -291,6 +340,9 @@ def run_once(index: int, args: argparse.Namespace) -> Path | None:
     report = {
         "mode": args.mode,
         "model": args.model,
+        "claude_version": args.claude_version,
+        "layered": args.layered,
+        "extra_rules": args.extra_rules,
         "date": date,
         "duration_s": duration,
         "cost_usd": message.get("total_cost_usd"),
@@ -399,18 +451,38 @@ def comparison(check: dict, baseline_dir: Path, model: str) -> str:
     return "\n".join(lines)
 
 
+def scale_targets(check: dict) -> str:
+    """The scale test's targets and whether the check's summary meets each one."""
+    found, correct = check["average"]["found_pct"], check["average"]["correct_pct"]
+    agreement = check["agreement_pct"]
+    results = [
+        ("found", found),
+        ("correct (findings on extra rules are wrong)", correct),
+        ("agreement", agreement),
+    ]
+    lines = ["Targets (averages over the runs; hard traps are not part of them):"]
+    for name, value in results:
+        met = value is not None and value >= SCALE_TARGET_PCT
+        target = f"{name} >= {SCALE_TARGET_PCT:g}%: {_cell(value)}"
+        lines.append(f"  {'met   ' if met else 'MISSED'}  {target}")
+    return "\n".join(lines)
+
+
 def print_scores(args: argparse.Namespace, reports: list[Path]) -> None:
     """Print the scores of ``reports`` and, for the check, the comparison."""
     model = check_one_model(reports)
     if args.mode == "baseline":
         print(score.format_table(score.score_files(reports)))
         print("\nWith findings on allowed lines left out:")
-    check = score.score_files(reports, leave_out_allowed=True)
+    extra = score.DEFAULT_EXTRA_RULES if args.extra_rules else None
+    check = score.score_files(reports, leave_out_allowed=True, extra_rules=extra)
     print(score.format_table(check))
     if args.mode == "codetenet":
         dropped = [_dropped(path) for path in reports]
         print("dropped findings per run: " + "; ".join(dropped))
-        if args.baseline_dir is not None:
+        if args.extra_rules:
+            print("\n" + scale_targets(check))
+        elif args.baseline_dir is not None:
             print("\n" + comparison(check, args.baseline_dir, model))
 
 
@@ -429,29 +501,43 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
-    parser.add_argument("--repo", type=Path, default=make_demo_repo.DEFAULT_OUT)
+    parser.add_argument("--repo", type=Path)
     parser.add_argument("--timeout-min", type=float, default=20.0)
     parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--debug-logs", action="store_true")
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--score-only", action="store_true")
-    return parser.parse_args()
+    parser.add_argument(
+        "--layered", action="store_true", help="check the layered demo (codetenet)"
+    )
+    parser.add_argument(
+        "--extra-rules",
+        action="store_true",
+        help="with --layered: add the extra rules as the source extra and score them",
+    )
+    args = parser.parse_args()
+    if args.layered and args.mode != "codetenet":
+        parser.error("--layered needs --mode codetenet")
+    if args.extra_rules and not args.layered:
+        parser.error("--extra-rules needs --layered")
+    if args.repo is None:
+        layered = make_demo_repo.LAYERED_OUT
+        args.repo = layered if args.layered else make_demo_repo.DEFAULT_OUT
+    return args
 
 
 def main() -> int:
     args = parse_args()
     if args.prepare_only:
-        if args.mode == "codetenet":
-            make_demo_repo.build(args.repo)
-            print(f"Built {args.repo}.")
-        else:
-            prepare_repo(args.repo)
-            print(f"Built {args.repo} with the rules in CLAUDE.md.")
+        build_repo(args)
+        rules = " with the rules in CLAUDE.md" if args.mode == "baseline" else ""
+        print(f"Built {args.repo}{rules}.")
         return 0
     args.out_dir.mkdir(parents=True, exist_ok=True)
     if args.score_only:
         reports = saved_reports(args.out_dir)
     else:
+        args.claude_version = claude_version()
         reports = []
         for index in range(1, args.runs + 1):
             report = run_once(index, args)
