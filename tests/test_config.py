@@ -1,26 +1,12 @@
 """Smoke tests for reading ``.codetenet/config.toml``: sources and exceptions."""
 
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from codetenet.change.config import load_config
-from codetenet.cli import main
 from codetenet.errors import CodeTenetError
 from codetenet.model import RuleException, Source
-
-GIT_SETTINGS = [
-    "-c",
-    "user.name=CodeTenet Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "-c",
-    "commit.gpgsign=false",
-    "-c",
-    "core.autocrlf=false",
-]
 
 FULL_CONFIG = """\
 base_branch = "main"
@@ -51,33 +37,6 @@ reason = "  Legacy reports round on purpose.  "
 
 SOURCE = '[[sources]]\nname = "company"\ngit = "https://example.com/r.git"\n'
 EXCEPTION = '[[exceptions]]\nrule = "a/b"\naction = "off"\nreason = "Why."\n'
-
-RULE = """\
----
-id: python/no-print
-title: No print
-severity: must
-pattern: 'print\\('
----
-
-No print.
-
-## Why
-
-A reason.
-
-## Don't
-
-```python
-print("x")
-```
-
-## Do
-
-```python
-log("x")
-```
-"""
 
 
 def write_config(folder: Path, text: str) -> None:
@@ -156,35 +115,3 @@ def test_invalid_settings_name_the_setting(
     with pytest.raises(CodeTenetError, match="config.toml") as raised:
         load_config(tmp_path, tmp_path)
     assert message in str(raised.value)
-
-
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_shared_settings_stop_the_commands_for_now(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo = tmp_path / "repo"
-    rule = repo / ".codetenet" / "rules" / "python" / "no-print.md"
-    rule.parent.mkdir(parents=True)
-    rule.write_bytes(RULE.encode("utf-8"))
-    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
-    subprocess.run(
-        ["git", *GIT_SETTINGS, "commit", "--quiet", "--allow-empty", "-m", "first"],
-        cwd=repo,
-        check=True,
-    )
-    monkeypatch.chdir(repo)
-    write_config(repo, EXCEPTION)
-    for command in (
-        ["check", "--base", "HEAD"],
-        ["prepare", "--base", "HEAD"],
-        ["rules", "list"],
-        ["rules", "lint"],
-    ):
-        assert main(command) == 2, command
-        assert "need a later version of CodeTenet" in capsys.readouterr().err
-    write_config(repo, SOURCE)
-    assert main(["rules", "lint"]) == 2
-    assert "need a later version of CodeTenet" in capsys.readouterr().err
-    rules_dir = str(repo / ".codetenet" / "rules")
-    assert main(["rules", "list", "--rules-dir", rules_dir]) == 0
-    assert "python/no-print" in capsys.readouterr().out

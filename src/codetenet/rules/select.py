@@ -9,6 +9,9 @@ A rule applies to a changed file when all three parts of its scope match:
   ``paths`` applies everywhere.
 - ``exclude``: the file's path matches none of the globs.
 
+A shared rule also needs the file to match its source's ``paths`` in
+``.codetenet/config.toml``, when the source has them.
+
 Globs follow ``.gitignore`` syntax and are matched against the file's path
 relative to the repository root, with forward slashes.
 """
@@ -19,7 +22,7 @@ from dataclasses import dataclass
 import pathspec
 
 from codetenet.errors import CodeTenetError
-from codetenet.model import ChangedFile, Rule
+from codetenet.model import ChangedFile, Rule, Source
 
 
 @dataclass(frozen=True)
@@ -43,16 +46,22 @@ class Selection:
 
 
 class RuleScope:
-    """A rule's scope with its globs compiled once, to match many files."""
+    """A rule's scope with its globs compiled once, to match many files.
 
-    def __init__(self, rule: Rule) -> None:
+    ``limit`` holds the ``paths`` of the rule's source, if it has them.
+    """
+
+    def __init__(self, rule: Rule, limit: pathspec.GitIgnoreSpec | None = None) -> None:
         self.rule = rule
+        self._limit = limit
         self._languages = frozenset(rule.languages)
         self._paths = _compile(rule, "paths", rule.paths)
         self._exclude = _compile(rule, "exclude", rule.exclude)
 
     def matches(self, path: str, language: str | None) -> bool:
         """Return whether the rule applies to the file at ``path``."""
+        if self._limit is not None and not self._limit.match_file(path):
+            return False
         if self._languages and language not in self._languages:
             return False
         if self._paths is not None and not self._paths.match_file(path):
@@ -79,9 +88,25 @@ def applies_to(rule: Rule, file: ChangedFile) -> bool:
     return RuleScope(rule).matches(file.path, file.language)
 
 
-def select_rules(rules: Iterable[Rule], files: Iterable[ChangedFile]) -> Selection:
-    """Return, for each changed file, the rules whose scope matches it."""
-    scopes = [RuleScope(rule) for rule in rules]
+def source_limits(sources: Iterable[Source]) -> dict[str, pathspec.GitIgnoreSpec]:
+    """Return the compiled ``paths`` of each source that has them, by name."""
+    return {
+        source.name: pathspec.GitIgnoreSpec.from_lines(source.paths)
+        for source in sources
+        if source.paths
+    }
+
+
+def select_rules(
+    rules: Iterable[Rule], files: Iterable[ChangedFile], sources: Iterable[Source] = ()
+) -> Selection:
+    """Return, for each changed file, the rules whose scope matches it.
+
+    ``sources`` are the config's sources: a rule of one with ``paths``
+    applies only to files that match them.
+    """
+    limits = source_limits(sources)
+    scopes = [RuleScope(rule, limits.get(rule.source)) for rule in rules]
     selected = tuple(
         FileRules(
             file=file,

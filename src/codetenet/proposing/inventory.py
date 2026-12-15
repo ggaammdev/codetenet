@@ -24,11 +24,11 @@ from codetenet.errors import CodeTenetError
 from codetenet.model import Rule
 from codetenet.proposing.lint_settings import SettingsFile, find_settings
 from codetenet.proposing.sample import SourceFile, choose_sample
+from codetenet.rules.layers import load_shared_rules
 from codetenet.rules.lint import Problem
 from codetenet.rules.loader import (
     display_path,
     load_rule_file,
-    locate_rules_dir,
     rule_files,
     rules_dir_prefix,
 )
@@ -64,15 +64,22 @@ class GuidelineDoc:
 
 @dataclass(frozen=True)
 class ExistingRules:
-    """The rules in the repository's rules folder.
+    """The rules in the repository's rules folder, and the shared rules.
 
     ``folder`` is the rules folder relative to the repository root, or ``None``
     when there is none. ``broken`` lists the rule files that could not be read.
+    ``shared`` holds the rules of the config's sources, each with its source.
     """
 
     folder: str | None
     rules: tuple[Rule, ...]
     broken: tuple[Problem, ...]
+    shared: tuple[Rule, ...] = ()
+
+    @property
+    def count(self) -> int:
+        """The number of rules, the shared ones included."""
+        return len(self.rules) + len(self.shared)
 
 
 @dataclass(frozen=True)
@@ -142,14 +149,17 @@ def is_guideline(path: str) -> bool:
 
 
 def existing_rules(start: Path) -> ExistingRules:
-    """Return the rules of the rules folder found from ``start``, as checks find it.
+    """Return the rules of every layer found from ``start``, as checks find them.
 
-    A rule file that can't be read is listed in ``broken`` with the reason,
-    instead of stopping the survey.
+    The shared rules are loaded as for a check, so the survey stops when they
+    don't match the lock. A rule file of the repository's own that can't be
+    read is listed in ``broken`` with the reason, instead of stopping the
+    survey.
     """
-    rules_dir = locate_rules_dir(start)
+    shared = load_shared_rules(start)
+    rules_dir = shared.own_rules_dir(start)
     if rules_dir is None:
-        return ExistingRules(folder=None, rules=(), broken=())
+        return ExistingRules(folder=None, rules=(), broken=(), shared=shared.rules)
     prefix = rules_dir_prefix(rules_dir)
     rules: list[Rule] = []
     broken: list[Problem] = []
@@ -160,5 +170,8 @@ def existing_rules(start: Path) -> ExistingRules:
             where = display_path(path, rules_dir, prefix)
             broken.append(Problem(where, str(error).removeprefix(f"{where}: ")))
     return ExistingRules(
-        folder=prefix.as_posix(), rules=tuple(rules), broken=tuple(broken)
+        folder=prefix.as_posix(),
+        rules=tuple(rules),
+        broken=tuple(broken),
+        shared=shared.rules,
     )

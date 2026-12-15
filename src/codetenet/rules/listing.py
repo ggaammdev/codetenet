@@ -4,6 +4,8 @@ from typing import Any
 
 from codetenet.model import Rule
 
+LOCKED_MARK = " (locked)"
+
 
 def rule_summary(rule: Rule) -> dict[str, Any]:
     """Return a rule as ``rules list --json`` shows it."""
@@ -15,22 +17,40 @@ def rule_summary(rule: Rule) -> dict[str, Any]:
         "languages": list(rule.languages),
         "paths": list(rule.paths),
         "exclude": list(rule.exclude),
+        "source": rule.source,
+        "locked": rule.locked,
     }
 
 
-def rules_table(rules: list[Rule]) -> list[str]:
+def rules_table(rules: list[Rule], shared: bool = False) -> list[str]:
     """Return the rules as the lines of a table with ID, title, severity, kind
-    and scope."""
-    rows = [("ID", "TITLE", "SEVERITY", "KIND", "SCOPE")]
+    and scope.
+
+    With ``shared`` (the config has sources), a source column comes before the
+    scope, with ``(locked)`` after the source of a locked rule.
+    """
+    header = ("ID", "TITLE", "SEVERITY", "KIND", *(("SOURCE",) if shared else ()))
+    rows = [(*header, "SCOPE")]
     rows += [
-        (rule.id, rule.title, rule.severity, rule.kind, _scope_text(rule))
+        (
+            rule.id,
+            rule.title,
+            rule.severity,
+            rule.kind,
+            *((_source_text(rule),) if shared else ()),
+            _scope_text(rule),
+        )
         for rule in rules
     ]
-    widths = [max(len(row[column]) for row in rows) for column in range(4)]
+    widths = [max(len(row[column]) for row in rows) for column in range(len(header))]
     return [
-        "  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[4]])
+        "  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[-1]])
         for row in rows
     ]
+
+
+def _source_text(rule: Rule) -> str:
+    return rule.source + (LOCKED_MARK if rule.locked else "")
 
 
 def _scope_text(rule: Rule) -> str:

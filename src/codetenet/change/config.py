@@ -28,15 +28,6 @@ EXCEPTION_SETTINGS = ("rule", "action", "reason", "paths")
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 _GIT_EXAMPLE = '"https://git.example.com/acme/coding-rules.git"'
 
-SHARED_RULES_NOT_YET = (
-    ".codetenet/config.toml names shared rule sets ([[sources]] or [[exceptions]]). "
-    "They need a later version of CodeTenet: this one reads the settings but "
-    "can't load shared rules yet, so it stops instead of checking without them. "
-    "Remove those settings for now, or pass --rules-dir to use one rules folder "
-    "only."
-)
-"""Temporary: the message of ``refuse_shared_rules``."""
-
 
 @dataclass(frozen=True)
 class Config:
@@ -74,17 +65,6 @@ def load_config(start: Path, root: Path | None = None) -> Config:
             f"{where} is not valid TOML: {error}. Fix the file or remove it."
         ) from error
     return _parse(data, where)
-
-
-def refuse_shared_rules(start: Path) -> None:
-    """Stop when the config names sources or exceptions.
-
-    Temporary, until shared rule sets are loaded: without this, a check would
-    silently ignore them. Called only where rules are loaded without
-    ``--rules-dir``.
-    """
-    if load_config(start).has_shared_rules:
-        raise CodeTenetError(SHARED_RULES_NOT_YET)
 
 
 def _locate(start: Path, root: Path | None) -> tuple[Path, str] | None:

@@ -9,7 +9,8 @@ Either command changes nothing unless every rule it names can be handled.
 Because a rule's ID is its path, a proposed rule has the ID of an existing
 rule exactly when its destination file already exists. Refusing to overwrite
 an existing rule is therefore also the check for duplicate IDs across the two
-folders.
+folders. A draft with the ID of a shared rule is refused too: the shared
+rules are loaded as for a check.
 """
 
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codetenet.errors import CodeTenetError
+from codetenet.rules.layers import SharedRules, load_shared_rules
 from codetenet.rules.lint import lint_files
 from codetenet.rules.loader import (
     RULES_DIR_PARTS,
@@ -78,6 +80,7 @@ def accept_rules(start: Path, rule_ids: Sequence[str] | None) -> list[HandledRul
         f"{problem.file}: {problem.reason}" for problem in lint_files(paths, proposed)
     ]
     problems += _already_accepted(paths, proposed, rules_dir)
+    problems += _shared_ids(paths, proposed, load_shared_rules(start))
     if problems:
         raise CodeTenetError(_problems_message(ACCEPT_FAILED, problems))
     accepted = []
@@ -153,6 +156,24 @@ def _already_accepted(
                 f"'{_rule_id(path, proposed)}' already exists in "
                 f"{_shown(destination, proposed)}. Give the draft another id and "
                 "move its file to match, or reject it."
+            )
+    return problems
+
+
+def _shared_ids(
+    paths: Sequence[Path], proposed: Path, shared: SharedRules
+) -> list[str]:
+    files = dict(shared.files)
+    sources = {rule.id: rule.source for rule in shared.rules}
+    problems = []
+    for path in paths:
+        rule_id = _rule_id(path, proposed)
+        if rule_id in files:
+            problems.append(
+                f"{_shown(path, proposed)}: the shared rule {files[rule_id]} of the "
+                f"source \"{sources[rule_id]}\" has the id '{rule_id}'. A "
+                "repository's own rule can't have the ID of a shared rule: give the "
+                "draft another id and move its file to match, or reject it."
             )
     return problems
 

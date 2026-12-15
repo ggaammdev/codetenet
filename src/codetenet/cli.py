@@ -8,7 +8,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from codetenet import __version__
-from codetenet.change.config import refuse_shared_rules
 from codetenet.change.files import find_change
 from codetenet.checking.explain import ai_rules_note, explain_json, explain_lines
 from codetenet.checking.prepare import prepare_run, summary_json, summary_text
@@ -23,14 +22,10 @@ from codetenet.proposing.survey import (
     survey_summary_json,
     survey_summary_text,
 )
+from codetenet.rules.layers import Layers, lint_layers, load_layers
 from codetenet.rules.lint import Problem, lint_rules
 from codetenet.rules.listing import rule_summary, rules_table
-from codetenet.rules.loader import (
-    find_rules_dir,
-    load_rules,
-    locate_rules_dir,
-    rule_files,
-)
+from codetenet.rules.loader import load_rules, no_rules_dir_error, rule_files
 from codetenet.rules.ruleset import lint_rule_sets
 from codetenet.rules.select import Selection, select_rules
 from codetenet.rules.sync import sync_options, sync_rule_sets
@@ -46,11 +41,12 @@ To get started, run /codetenet:propose-rules in Claude Code to draft rules from
 this repository, or write your own: see docs/rule-format.md."""
 
 
-def _rules_dir(args: argparse.Namespace) -> Path:
-    if args.rules_dir is not None:
-        return Path(args.rules_dir)
-    refuse_shared_rules(Path.cwd())
-    return find_rules_dir(Path.cwd())
+def _layers() -> Layers:
+    """Load the rules of every layer, or raise when there are none."""
+    layers = load_layers(Path.cwd())
+    if layers is None:
+        raise no_rules_dir_error(Path.cwd())
+    return layers
 
 
 def _rules_lint(args: argparse.Namespace) -> int:
@@ -65,7 +61,10 @@ def _rules_lint(args: argparse.Namespace) -> int:
             lint.problems,
             f"{lint.rule_count} rules in {lint.set_count} rule set(s), no problems.",
         )
-    rules_dir = _rules_dir(args)
+    if args.rules_dir is None:
+        lint = lint_layers(Path.cwd())
+        return _print_lint(lint.problems, lint.clean_text)
+    rules_dir = Path(args.rules_dir)
     problems = lint_rules(rules_dir)
     return _print_lint(problems, f"{len(rule_files(rules_dir))} rules, no problems.")
 
@@ -81,14 +80,18 @@ def _print_lint(problems: Sequence[Problem], clean: str) -> int:
 
 
 def _rules_list(args: argparse.Namespace) -> int:
-    rules_dir = _rules_dir(args)
-    rules = load_rules(rules_dir)
+    if args.rules_dir is None:
+        layers = _layers()
+        rules_dir, rules, shared = layers.rules_dir, list(layers.rules), layers.shared
+    else:
+        rules_dir = Path(args.rules_dir)
+        rules, shared = load_rules(rules_dir), False
     if args.json:
         print(json.dumps([rule_summary(rule) for rule in rules], indent=2))
     elif not rules:
         print(f"No rules in {rules_dir}.")
     else:
-        print("\n".join(rules_table(rules)))
+        print("\n".join(rules_table(rules, shared)))
     return EXIT_OK
 
 
@@ -134,14 +137,13 @@ def _load_check(
     paths = [Path(path) for path in args.paths] if args.paths else None
     change = find_change(Path.cwd(), base=args.base, paths=paths)
     if args.rules_dir is not None:
-        rules_dir = Path(args.rules_dir)
-    else:
-        refuse_shared_rules(Path.cwd())
-        rules_dir = locate_rules_dir(Path.cwd())
-        if rules_dir is None:
-            return None
-    rules = load_rules(rules_dir)
-    return change, rules, select_rules(rules, change.files)
+        rules = load_rules(Path(args.rules_dir))
+        return change, rules, select_rules(rules, change.files)
+    layers = load_layers(Path.cwd())
+    if layers is None:
+        return None
+    rules = list(layers.rules)
+    return change, rules, select_rules(rules, change.files, layers.sources)
 
 
 def _check(args: argparse.Namespace) -> int:

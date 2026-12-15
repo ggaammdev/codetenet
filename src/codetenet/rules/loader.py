@@ -62,11 +62,15 @@ def find_rules_dir(start: Path) -> Path:
     found = locate_rules_dir(start)
     if found is not None:
         return found
-    start = start.resolve()
-    raise CodeTenetError(
-        f"No .codetenet/rules/ folder found from {start} up to the git root. "
-        "Create .codetenet/rules/ at the repository root and add rule files to it, "
-        "or pass --rules-dir."
+    raise no_rules_dir_error(start)
+
+
+def no_rules_dir_error(start: Path) -> CodeTenetError:
+    """Return the error for a missing rules folder, searched for from ``start``."""
+    return CodeTenetError(
+        f"No .codetenet/rules/ folder found from {start.resolve()} up to the git "
+        "root. Create .codetenet/rules/ at the repository root and add rule files "
+        "to it, or pass --rules-dir."
     )
 
 

@@ -10,7 +10,8 @@ model reads to propose rules. It holds, in this order:
   to read,
 - the guideline documents,
 - the IDs and titles of the existing rules, and the rule files that could not
-  be read,
+  be read; then the shared rules with their source, when the config names
+  rule sets,
 - the sample of source files (see ``proposing/sample.py``): what it holds and
   the list of its parts.
 
@@ -213,6 +214,24 @@ def _guidelines(survey: Survey) -> list[str]:
 
 
 def _rules(existing: ExistingRules) -> list[str]:
+    blocks = _own_rules(existing)
+    if existing.shared:
+        blocks.append(
+            f"{len(existing.shared)} shared rule(s) in `.codetenet/shared/`, from "
+            "the rule sets that `.codetenet/config.toml` names. A rule of this "
+            "repository can't have the ID of one of them:"
+        )
+        blocks.append(
+            "\n".join(
+                f"- `{rule.id}`: {rule.title} ({rule.severity}, {rule.kind}; "
+                f"source `{rule.source}`)"
+                for rule in existing.shared
+            )
+        )
+    return blocks
+
+
+def _own_rules(existing: ExistingRules) -> list[str]:
     if existing.folder is None:
         return ["No `.codetenet/rules/` folder."]
     count = len(existing.rules)
@@ -247,7 +266,7 @@ def survey_summary_json(run: SurveyRun) -> dict[str, object]:
         "languages": language_stats(survey.sources),
         "settings_files": len(survey.settings),
         "guideline_docs": len(survey.guidelines),
-        "rules": len(survey.rules.rules),
+        "rules": survey.rules.count,
         "broken_rule_files": len(survey.rules.broken),
         "sample_files": len(survey.sample),
         "sample_parts": [
@@ -275,7 +294,7 @@ def survey_summary_text(run: SurveyRun) -> list[str]:
         f"{len(survey.sample)} in the sample, {_parts_text(run.parts)}.",
         f"{len(survey.settings)} lint or format settings file(s), "
         f"{len(survey.guidelines)} guideline document(s), "
-        f"{len(survey.rules.rules)} existing rule(s).",
+        f"{survey.rules.count} existing rule(s).",
     ]
     if survey.rules.broken:
         lines.append(
