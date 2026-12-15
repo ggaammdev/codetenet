@@ -4,11 +4,17 @@ A run folder holds the files of one ``codetenet`` run, for example the AI
 batches of a check. Run IDs are UTC timestamps with a random suffix, so they
 sort by time and are unique. ``.codetenet/.runs/.gitignore`` contains ``*``,
 so run folders are never committed. Only the newest ``KEEP_RUNS`` are kept.
+
+``temporary_folder`` makes a folder such as ``.codetenet/.runs/sync-<run-id>/``
+that is always removed afterwards, also after an error.
 """
 
 import re
 import secrets
 import shutil
+import stat
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -40,11 +46,7 @@ def create_run_dir(root: Path, now: datetime | None = None) -> Path:
 
     Also creates ``.codetenet/.runs/.gitignore`` when it is missing.
     """
-    runs = runs_dir(root)
-    runs.mkdir(parents=True, exist_ok=True)
-    gitignore = runs / ".gitignore"
-    if not gitignore.is_file():
-        gitignore.write_text(GITIGNORE_TEXT, encoding="utf-8", newline="\n")
+    runs = _make_runs_dir(root)
     run_dir = runs / new_run_id(now)
     run_dir.mkdir()
     prune_runs(runs, keep=KEEP_RUNS, current=run_dir)
@@ -65,3 +67,49 @@ def prune_runs(runs: Path, keep: int = KEEP_RUNS, current: Path | None = None) -
     keep_others = keep - 1 if current is not None else keep
     for path in others[: max(0, len(others) - keep_others)]:
         shutil.rmtree(path)
+
+
+@contextmanager
+def temporary_folder(root: Path, prefix: str) -> Iterator[Path]:
+    """Create ``.codetenet/.runs/<prefix>-<run-id>/`` and remove it afterwards.
+
+    The folder is removed also when the block raises. When this created
+    ``.codetenet/.runs/`` itself, that is removed too, so nothing is left behind.
+    """
+    runs = runs_dir(root)
+    created = not runs.exists()
+    folder = _make_runs_dir(root) / f"{prefix}-{new_run_id()}"
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        remove_tree(runs if created else folder)
+
+
+def remove_tree(path: Path) -> None:
+    """Delete the folder ``path`` and everything in it, if it exists.
+
+    Read-only files are made writable first: on Windows, git makes the files
+    under ``.git`` read-only, and they can't be deleted otherwise.
+    """
+    if path.exists():
+        shutil.rmtree(path, onexc=_retry_writable)
+
+
+def _retry_writable(
+    function: Callable[[str], object], path: str, error: BaseException
+) -> None:
+    if not isinstance(error, PermissionError):
+        raise error
+    Path(path).chmod(stat.S_IWRITE)
+    function(path)
+
+
+def _make_runs_dir(root: Path) -> Path:
+    """Create ``.codetenet/.runs/`` with its ``.gitignore`` when missing."""
+    runs = runs_dir(root)
+    runs.mkdir(parents=True, exist_ok=True)
+    gitignore = runs / ".gitignore"
+    if not gitignore.is_file():
+        gitignore.write_text(GITIGNORE_TEXT, encoding="utf-8", newline="\n")
+    return runs

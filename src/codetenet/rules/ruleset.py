@@ -100,6 +100,22 @@ def parse_version(text: str) -> tuple[int, int, int] | None:
     return int(match[1]), int(match[2]), int(match[3])
 
 
+def version_key(tag: str) -> tuple[int, int, int, int] | None:
+    """Return a key that orders version tags, or ``None`` for other tags.
+
+    Version tags are ``v1.2.3`` or ``1.2.3``, digits only. The newest has the
+    highest numbers and, with equal numbers, starts with ``v``.
+    """
+    numbers = parse_version(tag.removeprefix("v"))
+    return None if numbers is None else (*numbers, int(tag.startswith("v")))
+
+
+def newest_tag(tags: Iterable[str]) -> str | None:
+    """Return the newest version tag of ``tags``, or ``None`` if there is none."""
+    keyed = [(key, tag) for tag in tags if (key := version_key(tag)) is not None]
+    return max(keyed)[1] if keyed else None
+
+
 def rule_set_prefix(folder: Path) -> Path:
     """Return the rule set's folder as messages name it.
 
@@ -111,13 +127,14 @@ def rule_set_prefix(folder: Path) -> Path:
     return resolved.relative_to(root) if root is not None else Path(resolved.name)
 
 
-def read_manifest(folder: Path) -> Manifest:
+def read_manifest(folder: Path, prefix: Path | None = None) -> Manifest:
     """Read and validate the manifest of the rule set in ``folder``.
 
     Raises ``CodeTenetError`` naming the manifest when it is missing, can't be
-    read, has an unknown setting or a setting of the wrong form.
+    read, has an unknown setting or a setting of the wrong form. ``prefix`` is
+    the rule set's folder in messages; by default ``rule_set_prefix(folder)``.
     """
-    where = _manifest_where(rule_set_prefix(folder))
+    where = _manifest_where(rule_set_prefix(folder) if prefix is None else prefix)
     path = folder / MANIFEST_NAME
     if not path.is_file():
         raise CodeTenetError(
@@ -194,26 +211,30 @@ def load_rule_set(folder: Path, source: str) -> list[Rule]:
     return mark_rules(rules, manifest, source)
 
 
-def lint_rule_set(folder: Path, source: str = REPOSITORY_LAYER) -> RuleSetLint:
+def lint_rule_set(
+    folder: Path, source: str = REPOSITORY_LAYER, prefix: Path | None = None
+) -> RuleSetLint:
     """Lint the rule set in ``folder`` and collect every problem.
 
     The checks: the manifest, this engine's version against
     ``requires_codetenet``, that the set has a rule file, every rule file with
     the checks of ``rules lint``, and that each ``locked`` entry matches a
     rule. When the set needs a newer CodeTenet, that is the only problem
-    reported, because this engine may misread the newer rule files.
+    reported, because this engine may misread the newer rule files. ``prefix``
+    is the rule set's folder in messages; by default ``rule_set_prefix(folder)``.
     """
     if not folder.is_dir():
         raise CodeTenetError(
             f"The rule set folder {folder.as_posix()} does not exist. Pass the "
             f"folder that holds {MANIFEST_NAME} and the {RULES_FOLDER}/ folder."
         )
-    prefix = rule_set_prefix(folder)
+    if prefix is None:
+        prefix = rule_set_prefix(folder)
     where = _manifest_where(prefix)
     problems: list[Problem] = []
     manifest: Manifest | None = None
     try:
-        manifest = read_manifest(folder)
+        manifest = read_manifest(folder, prefix)
     except CodeTenetError as error:
         problems.append(error_problem(error, where))
     if manifest is not None:

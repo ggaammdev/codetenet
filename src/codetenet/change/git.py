@@ -3,12 +3,18 @@
 Every command runs from the repository root with settings that keep git's
 output stable whatever the user's configuration: no colour, no external diff
 or text conversion, ``a/`` and ``b/`` prefixes, and paths printed unescaped.
+
+``remote_tags`` and ``fetch_rule_set`` are the engine's only network use, for
+``codetenet rules sync`` alone (Architecture rule 1). Like every command here
+they run with terminal prompts off, so a missing credential fails at once, and
+with git's ``ext`` transport off.
 """
 
 import os
+import re
 import subprocess
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from codetenet.errors import CodeTenetError
 
@@ -16,14 +22,19 @@ BASE_FALLBACKS: tuple[str, ...] = ("origin/HEAD", "main", "master")
 """Base references tried, in order, after ``--base`` and ``base_branch``."""
 
 _GIT_SETTINGS = ("-c", "core.quotePath=false", "-c", "color.ui=false")
+_FETCH_SETTINGS = ("-c", "protocol.ext.allow=never")
+_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+_SCP_RE = re.compile(r"[^/\\:]+:")
+"""``user@host:path``: a colon before any slash."""
 
 
-def _run(cwd: Path, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+def _run(cwd: Path | None, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
     try:
         return subprocess.run(
             ["git", *_GIT_SETTINGS, *args],
             cwd=cwd,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -160,3 +171,76 @@ def listed_files(root: Path, pathspecs: Sequence[str]) -> list[str]:
         ],
     )
     return sorted({path for path in output.split("\0") if path})
+
+
+def git_address(value: str, root: Path) -> str:
+    """Return the address to give git for a source's ``git`` value.
+
+    A URL (``scheme://``) or an scp-like address (``user@host:path``) stays as
+    it is. Anything else is a folder path, absolute or relative to ``root``,
+    and becomes a ``file://`` URL, so that git clones it like a remote one.
+    """
+    if _URL_RE.match(value):
+        return value
+    path = Path(value)
+    if not path.is_absolute():
+        if _SCP_RE.match(value) and not PureWindowsPath(value).drive:
+            return value
+        path = root / path
+    return path.resolve().as_uri()
+
+
+def remote_tags(git: str) -> list[str]:
+    """Return the names of the tags of the repository at the address ``git``.
+
+    Runs ``git ls-remote --tags --refs``. Raises ``CodeTenetError`` quoting
+    git's error when it fails.
+    """
+    _refuse_option(git, "git address")
+    args = ["ls-remote", "--tags", "--refs", "--", git]
+    result = _run(None, [*_FETCH_SETTINGS, *args])
+    if result.returncode != 0:
+        raise _fetch_error(args, git, result)
+    prefix = "refs/tags/"
+    refs = (line.partition("\t")[2] for line in result.stdout.splitlines())
+    return [ref.removeprefix(prefix) for ref in refs if ref.startswith(prefix)]
+
+
+def fetch_rule_set(git: str, tag: str, dest: Path) -> str:
+    """Clone the repository at the address ``git`` at the tag ``tag`` into the new
+    folder ``dest``, one commit deep, and return the commit's hash.
+
+    Raises ``CodeTenetError`` quoting git's error when it fails.
+    """
+    _refuse_option(git, "git address")
+    _refuse_option(tag, "tag")
+    clone = ["clone", "--quiet", "--depth", "1", "--branch", tag, "--", git]
+    result = _run(dest.parent, [*_FETCH_SETTINGS, *clone, str(dest)])
+    if result.returncode != 0:
+        raise _fetch_error(clone, git, result)
+    head = ["rev-parse", "HEAD"]
+    result = _run(dest, head)
+    if result.returncode != 0:
+        raise _fetch_error(head, git, result)
+    return result.stdout.strip()
+
+
+def _refuse_option(value: str, what: str) -> None:
+    """Refuse a value that git would read as an option."""
+    if value.startswith("-"):
+        raise CodeTenetError(
+            f'The {what} "{value}" starts with "-", which git would read as an '
+            f'option. Correct the {what} so that it doesn\'t start with "-".'
+        )
+
+
+def _fetch_error(
+    args: Sequence[str], git: str, result: subprocess.CompletedProcess[str]
+) -> CodeTenetError:
+    said = " ".join(line.strip() for line in result.stderr.splitlines())
+    said = " ".join(said.split()) or f"exit code {result.returncode}"
+    return CodeTenetError(
+        f"git {' '.join(args)} failed: {said.rstrip('.')}. Check that the address "
+        "is right and that you have access to it: try "
+        f"git ls-remote {git} by hand."
+    )

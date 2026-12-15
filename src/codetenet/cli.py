@@ -24,6 +24,7 @@ from codetenet.proposing.survey import (
     survey_summary_text,
 )
 from codetenet.rules.lint import Problem, lint_rules
+from codetenet.rules.listing import rule_summary, rules_table
 from codetenet.rules.loader import (
     find_rules_dir,
     load_rules,
@@ -32,6 +33,8 @@ from codetenet.rules.loader import (
 )
 from codetenet.rules.ruleset import lint_rule_sets
 from codetenet.rules.select import Selection, select_rules
+from codetenet.rules.sync import sync_options, sync_rule_sets
+from codetenet.rules.sync_report import sync_json, sync_lines
 
 EXIT_OK = 0
 EXIT_VIOLATIONS = 1
@@ -77,53 +80,15 @@ def _print_lint(problems: Sequence[Problem], clean: str) -> int:
     return EXIT_OK
 
 
-def _scope_text(rule: Rule) -> str:
-    parts = [
-        f"{name}: {', '.join(values)}"
-        for name, values in (
-            ("languages", rule.languages),
-            ("paths", rule.paths),
-            ("exclude", rule.exclude),
-        )
-        if values
-    ]
-    return "; ".join(parts) or "everywhere"
-
-
-def _rule_summary(rule: Rule) -> dict[str, object]:
-    return {
-        "id": rule.id,
-        "title": rule.title,
-        "severity": rule.severity,
-        "kind": rule.kind,
-        "languages": list(rule.languages),
-        "paths": list(rule.paths),
-        "exclude": list(rule.exclude),
-    }
-
-
-def _rules_table(rules: list[Rule]) -> list[str]:
-    rows = [("ID", "TITLE", "SEVERITY", "KIND", "SCOPE")]
-    rows += [
-        (rule.id, rule.title, rule.severity, rule.kind, _scope_text(rule))
-        for rule in rules
-    ]
-    widths = [max(len(row[column]) for row in rows) for column in range(4)]
-    return [
-        "  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[4]])
-        for row in rows
-    ]
-
-
 def _rules_list(args: argparse.Namespace) -> int:
     rules_dir = _rules_dir(args)
     rules = load_rules(rules_dir)
     if args.json:
-        print(json.dumps([_rule_summary(rule) for rule in rules], indent=2))
+        print(json.dumps([rule_summary(rule) for rule in rules], indent=2))
     elif not rules:
         print(f"No rules in {rules_dir}.")
     else:
-        print("\n".join(_rules_table(rules)))
+        print("\n".join(rules_table(rules)))
     return EXIT_OK
 
 
@@ -141,6 +106,15 @@ def _rules_accept(args: argparse.Namespace) -> int:
 
 def _rules_reject(args: argparse.Namespace) -> int:
     _print_handled("Rejected", "deleted", reject_rules(Path.cwd(), args.rule_ids))
+    return EXIT_OK
+
+
+def _rules_sync(args: argparse.Namespace) -> int:
+    result = sync_rule_sets(Path.cwd(), sync_options(args.update, args.pin))
+    if args.json:
+        print(json.dumps(sync_json(result), indent=2))
+    else:
+        print("\n".join(sync_lines(result)))
     return EXIT_OK
 
 
@@ -296,6 +270,26 @@ def _add_rules_commands(
             "rule_ids", metavar="RULE_ID", nargs=nargs, help="A rule's ID."
         )
     accept.add_argument("--all", action="store_true", help="Accept every one.")
+    sync = _add_command(
+        subparsers,
+        "sync",
+        "Fetch the rule sets the config names into .codetenet/shared/.",
+        _rules_sync,
+    )
+    sync.add_argument(
+        "--update",
+        metavar="NAME",
+        nargs="*",
+        help="Move the named sources, or all, to their newest tag.",
+    )
+    sync.add_argument(
+        "--pin",
+        metavar="NAME=TAG",
+        action="append",
+        default=[],
+        help="Move this source to this tag. Can be repeated.",
+    )
+    sync.add_argument("--json", action="store_true", help="Print JSON.")
 
 
 def build_parser() -> argparse.ArgumentParser:
