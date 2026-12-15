@@ -47,22 +47,41 @@ def lint_files(paths: Sequence[Path], rules_dir: Path) -> list[Problem]:
     The checks are those of ``lint_rules``; duplicate IDs are looked for among
     ``paths`` only.
     """
+    return lint_and_load(paths, rules_dir)[0]
+
+
+def lint_and_load(
+    paths: Sequence[Path], rules_dir: Path, prefix: Path | None = None
+) -> tuple[list[Problem], list[Rule]]:
+    """Lint the rule files ``paths`` like ``lint_files``, and return the problems
+    together with every rule that could be loaded.
+
+    ``prefix`` is the rules folder's path in messages; by default
+    ``rules_dir_prefix(rules_dir)``.
+    """
     problems: list[Problem] = []
+    rules: list[Rule] = []
     seen_ids: dict[str, str] = {}
-    prefix = rules_dir_prefix(rules_dir)
+    if prefix is None:
+        prefix = rules_dir_prefix(rules_dir)
     for path in paths:
         where = display_path(path, rules_dir, prefix)
         try:
             rule = load_rule_file(path, rules_dir, prefix)
         except CodeTenetError as error:
-            reason = str(error).removeprefix(f"{where}: ")
-            problems.append(Problem(where, reason))
+            problems.append(error_problem(error, where))
             continue
+        rules.append(rule)
         reasons = _duplicate_id(rule, where, seen_ids)
         reasons += _unknown_languages(rule)
         reasons += _pattern_problems(rule)
         problems.extend(Problem(where, reason) for reason in reasons)
-    return problems
+    return problems, rules
+
+
+def error_problem(error: CodeTenetError, where: str) -> Problem:
+    """Turn a ``CodeTenetError`` about the file ``where`` into a problem."""
+    return Problem(where, str(error).removeprefix(f"{where}: "))
 
 
 def _duplicate_id(rule: Rule, where: str, seen_ids: dict[str, str]) -> list[str]:

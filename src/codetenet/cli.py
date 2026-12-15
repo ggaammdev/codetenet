@@ -23,13 +23,14 @@ from codetenet.proposing.survey import (
     survey_summary_json,
     survey_summary_text,
 )
-from codetenet.rules.lint import lint_rules
+from codetenet.rules.lint import Problem, lint_rules
 from codetenet.rules.loader import (
     find_rules_dir,
     load_rules,
     locate_rules_dir,
     rule_files,
 )
+from codetenet.rules.ruleset import lint_rule_sets
 from codetenet.rules.select import Selection, select_rules
 
 EXIT_OK = 0
@@ -50,14 +51,29 @@ def _rules_dir(args: argparse.Namespace) -> Path:
 
 
 def _rules_lint(args: argparse.Namespace) -> int:
+    if args.rule_set:
+        if args.rules_dir is not None:
+            raise CodeTenetError(
+                "Pass --rules-dir or --rule-set, not both: --rules-dir lints one "
+                "rules folder, --rule-set lints rule sets in a rules repository."
+            )
+        lint = lint_rule_sets([Path(folder) for folder in args.rule_set])
+        return _print_lint(
+            lint.problems,
+            f"{lint.rule_count} rules in {lint.set_count} rule set(s), no problems.",
+        )
     rules_dir = _rules_dir(args)
     problems = lint_rules(rules_dir)
+    return _print_lint(problems, f"{len(rule_files(rules_dir))} rules, no problems.")
+
+
+def _print_lint(problems: Sequence[Problem], clean: str) -> int:
     for problem in problems:
         print(f"{problem.file}: {problem.reason}")
     if problems:
         print(f"{len(problems)} problem(s) found.", file=sys.stderr)
         return EXIT_USAGE
-    print(f"{len(rule_files(rules_dir))} rules, no problems.")
+    print(clean)
     return EXIT_OK
 
 
@@ -264,6 +280,13 @@ def _add_rules_commands(
             metavar="DIR",
             help="The rules folder. Default: .codetenet/rules/ found from here.",
         )
+    lint.add_argument(
+        "--rule-set",
+        metavar="DIR",
+        action="append",
+        help="Lint the rule set in this folder of a rules repository instead. "
+        "Can be repeated. Not with --rules-dir.",
+    )
     accept = _add_command(
         subparsers, "accept", "Move proposed rules to .codetenet/rules/.", _rules_accept
     )

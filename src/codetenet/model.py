@@ -40,7 +40,10 @@ class Rule:
     """One coding rule, read from a rule file.
 
     ``dont_examples`` and ``do_examples`` are the code blocks of the
-    ``## Don't`` and ``## Do`` sections, in order.
+    ``## Don't`` and ``## Do`` sections, in order. ``source`` is the layer the
+    rule comes from: a source's name, or ``REPOSITORY_LAYER`` for the
+    repository's own rules. ``locked`` says whether its rule set's manifest
+    locks it, so that no recorded exception can switch it off or lower it.
     """
 
     id: str
@@ -55,6 +58,8 @@ class Rule:
     dont_examples: tuple[CodeExample, ...]
     do_examples: tuple[CodeExample, ...]
     source_path: Path
+    source: str = REPOSITORY_LAYER
+    locked: bool = False
 
     @property
     def kind(self) -> str:
