@@ -45,7 +45,7 @@ This skill needs CodeTenet 0.3.0 or later. If the version is lower, run `codeten
 - Run `codetenet rules list --rules-dir DIR/proposed` for the drafts waiting there. When it says that the folder does not exist, there are none.
 - The proposed folder is `DIR/proposed/`. A rule's file is `DIR/rules/<rule-id>.md`, and a draft's is `DIR/proposed/<rule-id>.md`.
 - The code to search is in the `--repo` repositories. Without `--repo` there is none: you'll write the draft from the description alone.
-- For each `--repo` repository, list the rules it already has: its own with `codetenet rules list --rules-dir <path>/.codetenet/rules`, and those of the rule sets it uses with `codetenet rules list --rule-set <path>/.codetenet/shared/<name>`, with one `--rule-set` for the `name` of each `[[sources]]` entry in `<path>/.codetenet/config.toml` (Read it). A folder or config that does not exist means none; when a command fails for another reason, show its message, and say in step 7 that those rules were not compared. Their IDs are taken too: a repository that uses the rule set can't have two rules with one ID. Compare the description with them in step 3, but one that covers it doesn't stop the draft, because the rule set serves other repositories as well: name it in step 7.
+- For each `--repo` repository, list the rules it already has: its own with `codetenet rules list --rules-dir <path>/.codetenet/rules`, and those of the rule sets it uses with `codetenet rules list --rule-set <path>/.codetenet/shared/<name>`, with one `--rule-set` for the `name` of each `[[sources]]` entry in `<path>/.codetenet/config.toml` (Read it). A folder or config that does not exist means none; when a command fails for another reason, show its message, and say in step 7 that those rules were not compared. Their IDs are taken too: a repository that uses the rule set can't have two rules with one ID. They are existing rules for step 3 like the rule set's own: when one of them covers the description, write nothing and name it.
 
 **In a code repository**, without `--rule-set`:
 
@@ -55,7 +55,7 @@ This skill needs CodeTenet 0.3.0 or later. If the version is lower, run `codeten
 - The proposed folder is `<root>/.codetenet/proposed/`. A rule's file is `<root>/.codetenet/rules/<rule-id>.md` for the repository's own rules, `<root>/.codetenet/shared/<source>/rules/<rule-id>.md` for a shared rule, and `<root>/.codetenet/proposed/<rule-id>.md` for a draft.
 - The code to search is `<root>`, and each `--repo` repository too.
 
-**When `codetenet rules list --rules-dir <the proposed folder>` fails because a draft doesn't load**, the folder still holds drafts: it is not "none". Name that file from the message and leave it alone, as every draft that isn't yours. Find the drafts with Glob `<the proposed folder>/**/*.md`: each one's ID is its path under the proposed folder without `.md`, and you Read the ones step 3 needs.
+**When `codetenet rules list --rules-dir <the proposed folder>` fails because a draft doesn't load**, the folder still holds drafts: it is not "none". Name that file from the message and leave it alone, as every draft that isn't yours. List the drafts with `codetenet rules try --rules-dir <the proposed folder>` instead: it names each draft that loads by its ID, and gives a `Warning:` line for each one that doesn't. Read the ones step 3 needs.
 
 ## 3. Decide whether to write a rule
 
@@ -195,7 +195,7 @@ Show the developer:
 - where it would flag code today: for a regex draft, the counts and places `codetenet rules try` printed; for an AI draft, the breaking places you confirmed in step 4, and that a check judges an AI rule only on changed lines, so these are what the search found, not findings;
 - the look-alikes it leaves alone, each with its place;
 - where the Do and Don't examples came from: which one is real code, with its place, and which one you wrote;
-- the related rule from step 3, a `--repo` repository's rule that covers the description or that the draft overlaps (step 2), the lint problems in other drafts and the warnings of `codetenet rules try` about them, if there are any;
+- the related rule from step 3, a `--repo` repository's rule that the draft overlaps (step 2), the lint problems in other drafts and the warnings of `codetenet rules try` about them, if there are any;
 - in a rule set without `--repo`: that the draft was written from the description alone and not tried on any code, and that running the skill again with `--repo PATH` for one or more local clones of repositories that will use the rule set takes examples from their code and tries the draft there.
 
 Say that the draft is not active: checks don't use it until the developer accepts it.
