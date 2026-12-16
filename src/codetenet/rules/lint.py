@@ -79,6 +79,24 @@ def lint_and_load(
     return problems, rules
 
 
+def load_each(rules_dir: Path) -> tuple[list[Rule], list[Problem]]:
+    """Load each rule file under ``rules_dir``, a folder that exists.
+
+    Returns the rules that load, sorted by path, and for each file that
+    doesn't, a problem with the loader's message, so that one broken file
+    doesn't hide the others.
+    """
+    prefix = rules_dir_prefix(rules_dir)
+    rules: list[Rule] = []
+    broken: list[Problem] = []
+    for path in rule_files(rules_dir):
+        try:
+            rules.append(load_rule_file(path, rules_dir, prefix))
+        except CodeTenetError as error:
+            broken.append(error_problem(error, display_path(path, rules_dir, prefix)))
+    return rules, broken
+
+
 def error_problem(error: CodeTenetError, where: str) -> Problem:
     """Turn a ``CodeTenetError`` about the file ``where`` into a problem."""
     return Problem(where, str(error).removeprefix(f"{where}: "))

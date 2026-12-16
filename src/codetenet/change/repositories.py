@@ -47,14 +47,16 @@ def repository_root(start: Path, path: Path) -> Path:
 def check_names(roots: Sequence[Path]) -> None:
     """Raise when a repository is named twice or two have the same name.
 
-    Names are compared without regard to case.
+    Names are compared without regard to case. Two paths to the same folder,
+    such as ``repo-a`` and ``REPO-A`` on a disk that ignores case, name one
+    repository twice.
     """
     seen: dict[str, Path] = {}
     for root in roots:
         key = root.name.casefold()
         if key not in seen:
             seen[key] = root
-        elif seen[key] == root:
+        elif seen[key].samefile(root):
             raise CodeTenetError(
                 f"The repository {root} is named twice. Name each repository once, "
                 "with one --repo PATH."

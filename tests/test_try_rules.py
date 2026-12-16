@@ -15,6 +15,20 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
 PRINTS = "".join(f'print("step {n}")\n' for n in range(1, 7))
 ALLOWED = "# codetenet: allow python/no-print the command line's own output\n"
+GIT_SETTINGS = [
+    "-c",
+    "user.name=CodeTenet Test",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+]
+
+
+def git(folder: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", *GIT_SETTINGS, *args], cwd=folder, capture_output=True, check=True
+    )
 
 
 def repository(folder: Path, files: dict[str, str]) -> Path:
@@ -22,9 +36,9 @@ def repository(folder: Path, files: dict[str, str]) -> Path:
     for path, text in files.items():
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
         (folder / path).write_text(text, encoding="utf-8")
-    subprocess.run(
-        ["git", "init", "--quiet"], cwd=folder, capture_output=True, check=True
-    )
+    git(folder, "init", "--quiet")
+    git(folder, "add", "--all")
+    git(folder, "commit", "--quiet", "--no-verify", "-m", "Add the files")
     (folder / "src" / "untracked.py").write_text('print("new")\n', encoding="utf-8")
     return folder
 
@@ -122,3 +136,46 @@ def test_a_broken_config_leaves_out_its_excludes_and_says_so(setup, capsys):
     assert "Warning: web: its .codetenet/config.toml could not be read" in out
     assert "colour" in out
     assert "  web: 1 flagged line(s) in 1 file(s) in the rule's scope" in out
+
+
+def test_a_draft_that_does_not_load_is_named_and_the_others_are_tried(setup, capsys):
+    broken = setup / "drafts" / "old" / "broken.md"
+    broken.parent.mkdir()
+    broken.write_text(
+        "---\nid: old/broken\ntitle: No why\nseverity: must\n---\n\nA rule.\n",
+        encoding="utf-8",
+    )
+    args = ["rules", "try", "--rules-dir", "drafts", "--repo", "orders"]
+    assert main([*args, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    [problem] = result["broken"]
+    assert problem["path"].endswith("old/broken.md")
+    assert "## Why" in problem["problem"]
+    assert [rule["id"] for rule in result["rules"]] == [
+        "arch/db-via-repository",
+        "python/no-print",
+    ]
+    assert main(args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].endswith("1 rule file(s) don't load and were not tried.")
+    assert lines[1].startswith("Warning: ")
+    assert "old/broken.md doesn't load, so it was not tried: " in lines[1]
+    assert (
+        "  orders: 7 flagged line(s) in 2 file(s) in the rule's scope; 1 more "
+        "line(s) allowed by codetenet: allow comments" in lines
+    )
+
+    for name in ("python/no-print", "arch/db-via-repository"):
+        (setup / "drafts" / f"{name}.md").unlink()
+    assert main(args) == 2
+    error = capsys.readouterr().err
+    assert "nothing to try" in error
+    assert "old/broken.md" in error
+
+
+def test_one_folder_named_twice_in_another_case_is_named_twice(setup, capsys):
+    if not (setup / "ORDERS").exists():
+        pytest.skip("the file system tells case apart")
+    args = ["rules", "try", "--rules-dir", "drafts", "--repo", "orders"]
+    assert main([*args, "--repo", "ORDERS"]) == 2
+    assert "is named twice" in capsys.readouterr().err

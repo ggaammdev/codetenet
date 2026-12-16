@@ -122,7 +122,7 @@ forbidden_modules = [
 name = "Rule 2: layers"
 type = "layers"
 layers = [
-    "codetenet.cli",
+    "codetenet.cli : codetenet.arguments",
     "codetenet.checking | codetenet.proposing",
     "codetenet.rules : codetenet.change",
     "codetenet.model",

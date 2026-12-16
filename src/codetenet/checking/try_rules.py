@@ -9,6 +9,10 @@ and the repository's ``exclude`` setting. A rule's own scope (``languages``,
 line that a ``codetenet: allow`` comment with a reason covers is not counted
 as flagged, but counted apart, so nothing is hidden.
 
+A rule file that doesn't load is named with the loader's message and left
+out, so that one broken draft doesn't hide where the others would flag code.
+When no file loads, there is nothing to try, and that is an error.
+
 AI rules are listed, not counted. The counts are not findings: nothing is
 reported, and no file is written, in the tried repositories or anywhere else.
 """
@@ -26,7 +30,7 @@ from codetenet.checking.regex_check import regex_findings, regex_rule_ids
 from codetenet.checking.suppress import apply_allowed_exceptions
 from codetenet.errors import CodeTenetError
 from codetenet.model import ChangedFile, Finding, Rule
-from codetenet.rules.loader import load_rules
+from codetenet.rules.lint import Problem, load_each
 from codetenet.rules.select import select_rules
 
 SHOWN_PLACES = 5
@@ -76,22 +80,21 @@ class TryResult:
     """The folder as it was given."""
     repositories: tuple[TriedRepository, ...]
     rules: tuple[TriedRule, ...]
+    broken: tuple[Problem, ...] = ()
+    """The rule files that don't load, each with the loader's message; they
+    were not tried."""
 
 
 def try_rules(start: Path, rules_dir: Path, repos: Sequence[Path]) -> TryResult:
     """Count the lines the regex rules in ``rules_dir`` flag in each repository.
 
     ``repos`` are the ``--repo`` paths, relative to ``start``; without any,
-    the rules are tried on the repository that holds ``start``. Raises
-    ``CodeTenetError`` when a rule file can't be loaded, the folder holds no
-    rule file, or a repository path is wrong.
+    the rules are tried on the repository that holds ``start``. A rule file
+    that doesn't load is kept in ``broken`` and not tried. Raises
+    ``CodeTenetError`` when the folder holds no rule file, when none of its
+    files loads, or when a repository path is wrong.
     """
-    rules = load_rules(rules_dir)
-    if not rules:
-        raise CodeTenetError(
-            f"{rules_dir.as_posix()} holds no rule file, so there is nothing to "
-            "try. Pass the folder that holds the rules or drafts with --rules-dir."
-        )
+    rules, broken = _load(rules_dir)
     repositories = [_tried(where, root) for where, root in _roots(start, repos)]
     regex = [rule for rule in rules if rule.kind == "regex"]
     counts = [_counts(repository, regex) for repository in repositories]
@@ -104,16 +107,27 @@ def try_rules(start: Path, rules_dir: Path, repos: Sequence[Path]) -> TryResult:
         )
         for rule in rules
     ]
-    return TryResult(rules_dir, tuple(repositories), tuple(tried))
+    return TryResult(rules_dir, tuple(repositories), tuple(tried), tuple(broken))
 
 
 def try_lines(result: TryResult) -> list[str]:
-    """Return the text output: the repositories, then each rule's counts."""
+    """Return the text output: the rule files that don't load, the
+    repositories, then each rule's counts."""
     regex = sum(1 for tried in result.rules if tried.rule.kind == "regex")
-    lines = [
+    head = (
         f"Tried {len(result.rules)} rule(s) from {result.rules_dir.as_posix()}: "
         f"{regex} regex rule(s) counted, {len(result.rules) - regex} AI rule(s) "
-        "not counted.",
+        "not counted."
+    )
+    if result.broken:
+        head += f" {len(result.broken)} rule file(s) don't load and were not tried."
+    lines = [
+        head,
+        *(
+            f"Warning: {problem.file} doesn't load, so it was not tried: "
+            f"{problem.reason}"
+            for problem in result.broken
+        ),
         "Repositories:",
         *(
             f"  {repository.name}: {repository.root}, {len(repository.files)} file(s)"
@@ -145,6 +159,10 @@ def try_json(result: TryResult) -> dict[str, Any]:
     """Return the JSON output, with every place."""
     return {
         "rules_dir": str(result.rules_dir.resolve()),
+        "broken": [
+            {"path": problem.file, "problem": problem.reason}
+            for problem in result.broken
+        ],
         "repositories": [
             {
                 "name": repository.name,
@@ -176,6 +194,27 @@ def try_json(result: TryResult) -> dict[str, Any]:
             for tried in result.rules
         ],
     }
+
+
+def _load(rules_dir: Path) -> tuple[list[Rule], list[Problem]]:
+    """Load each rule file in ``rules_dir``, keeping the ones that don't load apart.
+
+    Raises ``CodeTenetError`` when the folder holds no rule file, or none loads.
+    """
+    rules, broken = load_each(rules_dir)
+    shown = rules_dir.as_posix()
+    if not rules and not broken:
+        raise CodeTenetError(
+            f"{shown} holds no rule file, so there is nothing to try. Pass the "
+            "folder that holds the rules or drafts with --rules-dir."
+        )
+    if not rules:
+        raise CodeTenetError(
+            f"No rule file in {shown} loads, so there is nothing to try. Fix them "
+            f"first; codetenet rules lint --rules-dir {shown} names every problem:"
+            + "".join(f"\n  - {problem.file}: {problem.reason}" for problem in broken)
+        )
+    return rules, broken
 
 
 def _roots(start: Path, repos: Sequence[Path]) -> list[tuple[Path, Path]]:

@@ -20,18 +20,12 @@ from codetenet.change.files import (
     read_lines,
     skip_reason,
 )
-from codetenet.errors import CodeTenetError
 from codetenet.model import Rule
 from codetenet.proposing.lint_settings import SettingsFile, find_settings
 from codetenet.proposing.sample import SourceFile, choose_sample
 from codetenet.rules.layers import load_shared_rules
-from codetenet.rules.lint import Problem
-from codetenet.rules.loader import (
-    display_path,
-    load_rule_file,
-    rule_files,
-    rules_dir_prefix,
-)
+from codetenet.rules.lint import Problem, load_each
+from codetenet.rules.loader import rules_dir_prefix
 
 GUIDELINE_NAMES = frozenset(
     {
@@ -178,15 +172,9 @@ def folder_rules(rules_dir: Path) -> ExistingRules:
     A rule file that can't be read is listed in ``broken`` with the reason.
     ``folder`` is the folder relative to the git root, with forward slashes.
     """
-    prefix = rules_dir_prefix(rules_dir)
-    rules: list[Rule] = []
-    broken: list[Problem] = []
-    for path in rule_files(rules_dir):
-        try:
-            rules.append(load_rule_file(path, rules_dir, prefix))
-        except CodeTenetError as error:
-            where = display_path(path, rules_dir, prefix)
-            broken.append(Problem(where, str(error).removeprefix(f"{where}: ")))
+    rules, broken = load_each(rules_dir)
     return ExistingRules(
-        folder=prefix.as_posix(), rules=tuple(rules), broken=tuple(broken)
+        folder=rules_dir_prefix(rules_dir).as_posix(),
+        rules=tuple(rules),
+        broken=tuple(broken),
     )
