@@ -99,7 +99,7 @@ Wait until every agent has replied. When one replies `Cannot read <folder>` for 
 
 ## 4. Sort and confirm the candidates
 
-**Merge.** Put together the candidates from different parts that state the same practice, including the same practice written with each language's own tools, and join their places by repository. Keep different practices apart: don't join them into one rule to reach more repositories, and don't join related practices into one draft either. One draft states one practice, so that a finding says which one was broken. Add the conventions the guideline documents state that the code follows.
+**Merge.** Put together the candidates from different parts that state the same practice, including the same practice written with each language's own tools, and join their places by repository. Keep different practices apart: don't join them into one rule to reach more repositories, and don't join related practices into one draft either. One draft states one practice, so that a finding says which one was broken. The same job done in different ways (another format, name, header, unit, value or library) is not the same practice, even when a reader put the ways together in one candidate: keep each way apart, with its repositories, so that the sort below puts them together as one conflict. Add the conventions the guideline documents state that the code follows.
 
 **Decide each repository's part.** For each merged candidate and each repository, decide from the readers' replies whether the repository:
 
@@ -108,11 +108,13 @@ Wait until every agent has replied. When one replies `Cannot read <folder>` for 
 - **breaks** it: its code does otherwise in many places;
 - **has no code it applies to**.
 
+Judge which way a repository uses by the places that do the job. Places that don't do the job at all are neither slips nor another way, and they don't make a repository's way unclear: whether every place does the job is a different practice, and a candidate of its own.
+
 **Sort into three groups:**
 
 - **Agreed**: at least 2 of the repositories follow it, and none breaks it or does it another way. Only agreed conventions are drafted, and the conflicts the developer settles in step 5.
-- **Conflicts**: the repositories disagree: at least one follows it, and at least one other does the same job another way or breaks it in many places. Put the ways of doing one job together as one conflict, with what each repository does, not as separate candidates. A conflict is about how a job is done, not whether every place does it: when two repositories do the same job in different ways, it is a conflict even when some of their code doesn't do that job at all, so don't drop it for that. Never settle a conflict yourself: not by counting the repositories on each side, not by choosing the way you think is better, and not by drafting a rule that states one of the ways. Only the developer decides a conflict (step 5).
-- **Seen in one repository only**: one repository follows it, and no other does. These are listed apart and left out unless the developer asks for one (step 9). When a linter rule is made for such a convention, name it in this list; the linter list below is for agreed conventions.
+- **Conflicts**: the repositories disagree: at least one follows it, and at least one other does the same job another way or breaks it in many places. Put the ways of doing one job together as one conflict, with what each repository does, not as separate candidates. A conflict is about how a job is done, not whether every place does it: when two repositories do the same job in different ways, it is a conflict even when some of their code doesn't do that job at all, so don't drop it for that. One conflict is about one job: don't join two jobs into one conflict (for example which library does a job and how its results are named), even when the same repositories are on the same sides, so that the developer can decide each one. Never settle a conflict yourself: not by counting the repositories on each side, not by choosing the way you think is better, and not by drafting a rule that states one of the ways. Only the developer decides a conflict (step 5).
+- **Seen in one repository only**: one repository follows it, and every other has no code it applies to. A job that two or more repositories do is never a habit of one repository, whichever way each does it and however many of its places do it: when their ways differ, it is a conflict, even when none of them does it everywhere. These are listed apart and left out unless the developer asks for one (step 9). When a linter rule is made for such a convention, name it in this list; the linter list below is for agreed conventions.
 
 **Drop**, with no draft and nothing listed, a candidate of any group that is:
 
@@ -135,6 +137,8 @@ An agreed candidate is listed for a linter instead of drafted when ruff, ESLint 
 Then count: an agreed candidate needs at least 3 different files that follow the same practice, in at least 2 repositories. The place that sets up the convention's own machinery (such as the definition of a shared clock, logger or settings object) doesn't count. A candidate with fewer drops to "seen in one repository only" or is dropped; one the searches show broken in many places in a repository is a conflict, not an agreed convention.
 
 Precision matters more than the number of rules. Every rule in a shared rule set is checked on every change in every repository that uses it, and a rule that flags correct code costs the developers' trust. Prefer 5 clearly held rules to 10 doubtful ones: a doubtful candidate is dropped, not drafted. But draft every agreed candidate that is clearly held and passes these checks, up to 10 in all; if more pass, keep the ones about security, data, money, errors and architecture first.
+
+**Check the groups** before you go on. Every entry of "seen in one repository only" names one repository that does the job: when a second repository does the same job, sort the entry again, as a conflict when their ways differ. Every conflict has at least two repositories with different ways, each with its own way named, and is about one job.
 
 ## 5. Put each conflict to the developer
 
@@ -160,7 +164,7 @@ Then run `codetenet rules list --rule-set DIR`, which reads the manifest. If it 
 
 **The drafts.** Write each draft with the Write tool to `<set>/proposed/<namespace>/<slug>.md`, at most 10 in all. Its `id` is `<namespace>/<slug>`, lowercase letters, digits and hyphens, exactly the file's path under `proposed/` without `.md`. Name the namespace after the topic (`arch`, `errors`, `security`, `logging`, `money`, `time`, `config`, `naming`, `api`) or after the language for a language-specific rule (`python`, `typescript`, `java`); prefer a namespace the rule set already uses for the topic. Don't overwrite a file that exists in `<set>/proposed/` or `<set>/rules/`, and don't take the ID of any rule the survey lists, the rule set's or a repository's: a repository that uses the rule set can't have two rules with one ID. When a repository already has the convention as one of its own rules, say so when you show the draft: once that repository uses the rule set, its own rule repeats the shared one.
 
-**No draft states a way of an open conflict**: not in its statement, its examples or its evidence. With `--draft-only` every conflict is open. When the code of an agreed convention also shows one of those ways (for example a line that writes such a value or names such a thing), take other lines for the examples and the evidence, or leave the place out.
+**No draft states a way of an open conflict**: not in its statement, its lists of what breaks the rule and what doesn't, its examples or its evidence. Don't name a way's value, format, header, name or library anywhere in a draft, not even as a look-alike or an exception: the rule set would then carry one side of a question the developer hasn't decided. With `--draft-only` every conflict is open. When the code of an agreed convention also shows one of those ways (for example a line that writes such a value or names such a thing), take other lines for the examples and the evidence, or leave the place out.
 
 The format:
 
@@ -235,7 +239,7 @@ No code it applies to: `third-repository`.
 
 ## 7. Lint and try the drafts
 
-Run `codetenet rules lint --rules-dir DIR/proposed`. When it names problems in your drafts, fix them with the Edit tool and run it again, until it names none in your drafts. Problems in drafts from an earlier run are not yours to fix: leave those files alone and mention them at the end. If one of your drafts still fails after three rounds, delete it with `codetenet rules reject --rule-set DIR <rule-id>`.
+First go over each draft you wrote, against the open conflicts: when a draft names anything of a conflict's ways (step 6), take it out with the Edit tool. Then run `codetenet rules lint --rules-dir DIR/proposed`. When it names problems in your drafts, fix them with the Edit tool and run it again, until it names none in your drafts. Problems in drafts from an earlier run are not yours to fix: leave those files alone and mention them at the end. If one of your drafts still fails after three rounds, delete it with `codetenet rules reject --rule-set DIR <rule-id>`.
 
 Then run `codetenet rules try --rules-dir DIR/proposed` with `--repo <path>` for each of the team's repositories. It counts, for each regex draft and repository, the lines the draft would flag today, and lists the first places; AI drafts show `AI rule: not counted`. Read each place it lists for your regex drafts:
 

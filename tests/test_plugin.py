@@ -223,6 +223,11 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "none of them is drafted" in text
     assert "**Conflicts**" in text
     assert "No draft states a way of an open conflict" in text
+    assert "not even as a look-alike or an exception" in text
+    # A job that two repositories do in different ways is a conflict, never one
+    # repository's habit, even when neither does it everywhere.
+    assert "two or more repositories do is never a habit of one repository" in text
+    assert "**Check the groups** before you go on." in text
     # Decision 64: no git, no code changes, no network.
     assert "Don't run git, and don't commit, tag or push" in text
     assert "Don't change the developer's code" in text
