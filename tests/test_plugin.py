@@ -252,6 +252,53 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "this skill does none of that" in text
 
 
+def test_propose_rule_set_searches_once_and_sorts_every_hit():
+    _, text = _skill("propose-rule-set")
+    # The part readers only propose candidates from their part; each merged
+    # candidate is then searched once in every repository.
+    assert "These readers only propose candidates from their part" in text
+    assert "Judge from these files alone." in text
+    assert "Don't search or read the repositories" in text
+    assert "search each merged candidate in every repository, once" in text
+    assert "Search at most 20 candidates" in text
+    # Every breaking form in every repository, and every hit sorted.
+    assert "Grep for every breaking form and every following form" in text
+    assert "Search the whole repository: scripts, tools, examples" in text
+    assert "Don't leave a hit of a breaking form unsorted." in text
+    assert "**Check each candidate you will draft.**" in text
+    assert (
+        'A draft that says "None found" while the search sorted a hit in its '
+        'scope as "Breaks" is wrong' in text
+    )
+    # One practice per draft, and linter-covered parts go to the linter list.
+    assert "the same requirement on different kinds of operation" in text
+    assert "goes to the linter list instead of a draft" in text
+    assert (
+        "List a linter rule only when it wouldn't flag the repositories' correct code"
+        in text
+    )
+    assert "A part that a linter rule checks is in the linter list" in text
+    # A shared rule's suggested fix fits every repository.
+    assert "**Examples fit every repository.**" in text
+    assert "replace every name that belongs to one repository" in text
+    assert "The real places stay in the evidence." in text
+    # The reader judges a part file alone when the prompt says so.
+    reader = " ".join(
+        (ROOT / "plugin" / "agents" / "reader.md").read_text(encoding="utf-8").split()
+    )
+    assert "judge from the files it names alone, read only those" in reader
+
+
+def test_add_rule_makes_examples_neutral_only_in_a_rule_set():
+    _, text = _skill("add-rule")
+    assert (
+        "**In a rule set**, examples taken from code must read right in every "
+        "repository that uses the rule set" in text
+    )
+    assert "replace every name that belongs to one repository" in text
+    assert "In a code repository, keep the examples from its own code." in text
+
+
 def test_rule_sets_skill_writes_only_entries_and_syncs_when_asked():
     header, text = _skill("rule-sets")
     assert header["description"]
