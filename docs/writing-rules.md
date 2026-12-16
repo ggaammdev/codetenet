@@ -107,13 +107,25 @@ codetenet rules reject naming/boolean-prefix            # delete a draft
 
 `rules accept` is all or nothing: if a named draft fails lint or a rule with the same ID already exists, it moves nothing and says what to fix. Accepted rules are ordinary files in `.codetenet/rules/`; commit them like any other change.
 
+## Rules for many repositories
+
+A rule in a [shared rule set](shared-rules.md) is checked in every repository that uses the set, on code its author has never seen. Everything above matters more there, and a few things are new:
+
+- **Name more look-alikes.** Each repository brings its own frameworks, generated code and machinery modules. Before you tag a release, run the rule set on a few repositories of different teams and read every finding.
+- **Scope every AI rule** with `languages`, and with `paths` where a rule is about one kind of file, such as controllers or repositories. A rule that doesn't apply to a file never goes into its batch, so many rules that don't apply cost no Claude time. Many rules that do apply to the same file split it over more batches of up to 12 rules each, and in our [scale test](how-it-works.md#many-rules-and-layers) a small naming rule was sometimes missed once its batch was full. Fewer rules per file keep the check sharp.
+- **Keep repository details out of shared rules.** A shared rule shouldn't name one repository's folders. Where a rule set fits only part of a monorepo, the code repository limits the source with `paths` in its config instead.
+- **Choose the severity for every repository.** A code repository can lower a shared `must` rule to `should`, or switch a rule off, only with a recorded exception and a reason. Lock a rule only when no repository may ever lower it, such as a rule about personal data or money; an allow comment still works line by line.
+- **Use namespaces of the owner.** Rule IDs must be unique across all layers of a repository, so give each team's rule set namespaces of its own, for example `billing/` for the billing team.
+- **Release with a tag, in small steps.** Code repositories take a new version with `codetenet rules sync --update`, and its pull request shows the changed rule texts. Keep each release small, so the reviewers of every code repository can read what changed.
+
 ## Checking your rules
 
 ```sh
-codetenet rules lint                  # every rule file is valid and every pattern fits its examples
-codetenet rules list                  # ID, title, severity, kind (regex or AI) and scope of each rule
-codetenet check --explain             # which rules apply to each changed file
-codetenet check --paths src/billing   # the regex rules on whole files
+codetenet rules lint                      # every rule file is valid and every pattern fits its examples
+codetenet rules list                      # ID, title, severity, kind (regex or AI) and scope of each rule
+codetenet check --explain                 # which rules apply to each changed file
+codetenet check --paths src/billing       # the regex rules on whole files
+codetenet rules lint --rule-set company   # in a rules repository: a rule set, with its manifest
 ```
 
 To try an AI rule, make a small change that breaks it and one that only looks like it does, and run `/codetenet:check`. The [demo](demo.md) has twelve rules written this way, with a change that breaks each of them and traps that only look like violations.

@@ -28,7 +28,7 @@ uv run codetenet rules lint            # the self-check: CodeTenet's own rules a
 uv run codetenet check --base main     # and your branch breaks none of its regex rules
 ```
 
-Keep to the [architecture rules](docs/dev.md#architecture-rules-in-short). Most important: the engine in `src/codetenet/` never calls an AI model or the network, imports only from the layers below it, and runs git only in `change/git.py`. The skills hold no checking logic and never change the developer's code. CodeTenet also checks its own changes with its own rules; [the self-check](docs/dev.md#the-self-check) shows how.
+Keep to the [architecture rules](docs/dev.md#architecture-rules-in-short). Most important: the engine in `src/codetenet/` never calls an AI model, reaches the network only when `codetenet rules sync` runs git to fetch rule sets, imports only from the layers below it, and runs git only in `change/git.py`. The skills hold no checking logic and never change the developer's code. CodeTenet also checks its own changes with its own rules; [the self-check](docs/dev.md#the-self-check) shows how.
 
 The code CodeTenet checks, including the demo's Java, TypeScript and Python, is read as text: never compiled, run or installed.
 

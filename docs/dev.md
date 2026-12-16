@@ -44,6 +44,36 @@ cd build/demo-repo
 claude --plugin-dir ../../plugin
 ```
 
+## Shared rule sets
+
+[shared-rules.md](shared-rules.md) explains shared rule sets for users. Two commands deal with them:
+
+```sh
+codetenet rules sync [--update [NAME...]] [--pin NAME=TAG]... [--json]   # fetch the sources into .codetenet/shared/ and write .codetenet/rules.lock
+codetenet rules lint --rule-set DIR [--rule-set DIR]...                  # in a rules repository: validate rule sets
+```
+
+`rules sync` is the engine's only network use: `remote_tags` and `fetch_rule_set` in `change/git.py` run `git ls-remote` and a shallow `git clone`, and only `rules/sync.py` calls them (a test checks this). The commands that load rules get the layers from local files with `load_layers` in `rules/layers.py`, which compares the config, the lock and the copies (`rules/sources.py`). The tests create their rules repositories in a temporary folder and need no network.
+
+The layered demo shows the same 12 rules in four layers:
+
+```sh
+uv run python scripts/make_demo_repo.py --layered   # builds build/demo-rules/ and build/demo-repo-layered/
+cd build/demo-repo-layered
+codetenet rules list
+```
+
+`build/demo-rules/` is a rules repository with the rule sets `company/`, `platform/` and `teams/web/`, tagged `v1.0.0` and `v1.1.0`. `build/demo-repo-layered/` names them as three sources, synced at `v1.0.0`, and keeps `naming/boolean-prefix` as its own rule; its branch `feature/checkout` holds the demo change. The rule files exist once, in `demo/base/.codetenet/rules/`; the script copies them into the layers. Add `--extra-rules` to include `demo/extra-rules/` as a fourth source, `extra`: 24 AI rules for conventions the demo change follows, so any finding on them is a false finding.
+
+The scale test uses two more scripts:
+
+```sh
+uv run python scripts/make_scale_rules.py   # builds build/scale-rules/: a rules repository with 2,000 generated rules, tagged v1.0.0
+uv run python scripts/eval_check.py --mode codetenet --layered --extra-rules --runs 3   # headless /codetenet:check runs in the layered demo with the source extra, scored
+```
+
+`eval_check.py` runs `claude -p` with your Claude subscription, so each run costs usage. It builds the layered demo fresh for every run, and `score.py` counts every finding on an extra rule as wrong and lists it. A code repository names the 2,000 rules as a source with `git = "../scale-rules"` when it sits next to `build/scale-rules/`. [how-it-works.md](how-it-works.md#many-rules-and-layers) has the measured numbers.
+
 ## Checks
 
 Run these before every commit. CI runs the same checks on Linux, macOS and Windows.
@@ -84,7 +114,7 @@ Fix what the report finds. If a finding is wrong, improve the rule's statement o
 
 [how-it-works.md](how-it-works.md) describes the flow of a check and its safeguards for users.
 
-- The engine in `src/codetenet/` never calls an AI model or the network.
+- The engine in `src/codetenet/` never calls an AI model, and reaches the network in one place only: `codetenet rules sync` runs git to fetch rule sets (`remote_tags` and `fetch_rule_set` in `change/git.py`, called only from `rules/sync.py`).
 - Layers, top to bottom: `cli` -> `checking`, `proposing` -> `rules`, `change` -> `model` -> `errors`. Import only from layers below.
 - `subprocess` (git) only in `change/git.py`; `print`, `sys.argv` and `sys.exit` only in `cli.py`.
 - Functions: complexity at most 10, at most 5 arguments; modules at most 400 lines.

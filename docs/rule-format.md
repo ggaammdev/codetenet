@@ -17,6 +17,8 @@ Rules live in the repository they apply to, under `.codetenet/rules/`, one file 
 
 The path under `.codetenet/rules/`, without `.md`, is the rule's ID. CodeTenet finds `.codetenet/rules/` by walking up from the current folder to the root of the git repository.
 
+Rules shared by many repositories live in rule sets of a rules repository, and `codetenet rules sync` copies them into `.codetenet/shared/`. Their files have the same format. [The settings for shared rule sets](#shared-rule-sets-config-manifest-and-lock) are at the end of this page, and [shared-rules.md](shared-rules.md) explains how to use them.
+
 Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. The `/codetenet:propose-rules` skill in Claude Code drafts them from the repository's own code, each with an `## Evidence` section that lists files that follow the rule. `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
 
 ## The file
@@ -188,3 +190,100 @@ python/no-print.md: unknown severity 'critical'. Use one of: must, should.
 ```
 
 Run `codetenet rules lint` to check every rule file at once.
+
+## Shared rule sets: config, manifest and lock
+
+[shared-rules.md](shared-rules.md) explains rule sets, sources and layers, and how to set them up. These are their files, setting by setting.
+
+### The config file
+
+`.codetenet/config.toml` at the root of the code repository is optional. All its settings:
+
+```toml
+base_branch = "main"          # the base when --base is not given
+exclude = ["generated/**"]    # more files to skip, in .gitignore syntax
+
+[[sources]]
+name = "company"
+git = "https://git.example.com/acme/coding-rules.git"
+folder = "company"
+
+[[sources]]
+name = "billing-team"
+git = "https://git.example.com/acme/coding-rules.git"
+folder = "teams/billing"
+paths = ["services/billing/**"]
+
+[[exceptions]]
+rule = "naming/boolean-prefix"
+action = "off"
+reason = "Generated client code keeps the upstream names."
+paths = ["src/generated/**"]
+```
+
+A `[[sources]]` entry names one rule set. The order of the entries is the order of the layers, which is used for display only.
+
+| Setting | Required | Value |
+|---|---|---|
+| `name` | yes | Lowercase letters, digits and hyphens, starting with a letter or digit. Unique, and not `repository`, the name of the repository's own layer. |
+| `git` | yes | The rules repository: anything `git clone` accepts, or a folder path, absolute or relative to the code repository's root. It can't start with `-`. |
+| `folder` | no | The rule set's folder in the rules repository, with forward slashes, without `..` and not absolute. Default: the root. |
+| `paths` | no | A non-empty list of globs in `.gitignore` syntax, relative to the code repository's root. The source's rules apply only to files that match. |
+
+An `[[exceptions]]` entry changes how one shared rule applies in this repository.
+
+| Setting | Required | Value |
+|---|---|---|
+| `rule` | yes | The ID of a shared rule that is not locked. |
+| `action` | yes | `off`: the rule is not checked on the covered files. `should`: the rule's findings on the covered files are reported as `should`; the rule must be a `must` rule. |
+| `reason` | yes | Non-empty text. |
+| `paths` | no | A non-empty list of globs. The exception covers only files that match; without it, the whole repository. |
+
+When an `off` and a `should` exception cover the same file for the same rule, `off` wins. Unknown settings, a repeated source name, an exception for an unknown rule, for one of the repository's own rules or for a locked rule, `should` on a `should` rule, and a missing reason are errors with exit code 2.
+
+### The manifest
+
+Every rule set is a folder with a manifest, `codetenet-ruleset.toml`, and a `rules/` folder of rule files in the format above. A rule's ID is its path under that `rules/` folder without `.md`. The manifest must exist and may be empty:
+
+```toml
+requires_codetenet = "0.2.0"
+locked = ["logging/no-personal-data", "money/*"]
+```
+
+| Setting | Required | Value |
+|---|---|---|
+| `requires_codetenet` | no | The lowest CodeTenet version that can read the rule set, as three numbers. An older engine stops and says to upgrade. |
+| `locked` | no | Rule IDs, or `<namespace>/*` for every rule of a namespace, that no exception can switch off or lower. Each entry must match at least one rule of the set. |
+
+Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries.
+
+Version tags of the rules repository have the form `v<major>.<minor>.<patch>` or `<major>.<minor>.<patch>`, digits only. Other tags are ignored. The newest tag is the one with the highest numbers; with equal numbers, the one that starts with `v`. A tag covers every rule set in the repository.
+
+### The lock file
+
+`codetenet rules sync` writes the copies to `.codetenet/shared/<name>/` (the manifest and every regular `.md` file under the rule set's `rules/` folder, nothing else) and pins each source in `.codetenet/rules.lock`. Commit both, and never edit them by hand.
+
+The lock is JSON, with the sources in the config's order:
+
+```json
+{
+  "version": 1,
+  "sources": [
+    {
+      "name": "company",
+      "git": "https://git.example.com/acme/coding-rules.git",
+      "folder": "company",
+      "tag": "v2.4.0",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "files": 213,
+      "hash": "sha256:<64 hex digits>"
+    }
+  ]
+}
+```
+
+- `name`, `git` and `folder` are the source's, as the config writes them; `folder` is `""` for the root.
+- `tag` and `commit` are the version the source is pinned to.
+- `files` is the number of files in the copy, and `hash` the SHA-256 over all of them: for each file, in the order of their paths relative to the copy's folder, the path with forward slashes as UTF-8, a zero byte, the file's bytes with every CRLF turned into LF, and a zero byte. Line endings are normalised so that a Windows checkout gives the same hash.
+
+Every command that loads rules compares the config, the lock and the copies, and stops with a message that says to run `codetenet rules sync` when they disagree.

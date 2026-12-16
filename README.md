@@ -88,11 +88,16 @@ codetenet check          # regex rules on your change; exit code 1 on a "must" v
 
 The checked code is read as text, never compiled or run. Supported languages: Python, TypeScript, JavaScript and Java.
 
+## Shared rules for many repositories
+
+Rules for the whole company, a division or a team can live in a rules repository of their own, versioned with git tags. Each code repository names the rule sets it uses in `.codetenet/config.toml`, and `codetenet rules sync` copies them in, pinned to a tag, for you to commit; it is the only command that uses the network, through git. Checks read the committed copies next to the repository's own rules, report which rule set each finding comes from, and list the exceptions a repository records, with their reasons. [Shared rule sets](https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md) explains the setup, with a walkthrough. It needs CodeTenet 0.2.0 or later.
+
 ## Documentation
 
 - [The five-minute demo](https://github.com/ggaammdev/codetenet/blob/main/docs/demo.md): build the demo repository and check it.
 - [Writing rules](https://github.com/ggaammdev/codetenet/blob/main/docs/writing-rules.md): good rules, regex or AI, examples, allowed exceptions, rule proposals.
-- [Rule format](https://github.com/ggaammdev/codetenet/blob/main/docs/rule-format.md): the rule file, field by field.
+- [Rule format](https://github.com/ggaammdev/codetenet/blob/main/docs/rule-format.md): the rule file, field by field, and the files of shared rule sets.
+- [Shared rule sets](https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md): rules shared by many repositories, with versions, locked rules and recorded exceptions.
 - [How it works](https://github.com/ggaammdev/codetenet/blob/main/docs/how-it-works.md): the flow of a check, the safeguards against false findings, measured accuracy and privacy.
 - [Development](https://github.com/ggaammdev/codetenet/blob/main/docs/dev.md): working on CodeTenet itself.
 - [Contributing](https://github.com/ggaammdev/codetenet/blob/main/CONTRIBUTING.md): reporting bugs and wrong findings, suggesting features, pull requests.

@@ -76,11 +76,11 @@ max-args = 5
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "anthropic".msg = "Rule 1: the engine never calls an AI model."
 "openai".msg = "Rule 1: the engine never calls an AI model."
-"httpx".msg = "Rule 1: the engine makes no network calls."
-"requests".msg = "Rule 1: the engine makes no network calls."
-"urllib.request".msg = "Rule 1: the engine makes no network calls."
-"http.client".msg = "Rule 1: the engine makes no network calls."
-"socket".msg = "Rule 1: the engine makes no network calls."
+"httpx".msg = "Rule 1: the engine opens no network connection; only git does, for rules sync."
+"requests".msg = "Rule 1: the engine opens no network connection; only git does, for rules sync."
+"urllib.request".msg = "Rule 1: the engine opens no network connection; only git does, for rules sync."
+"http.client".msg = "Rule 1: the engine opens no network connection; only git does, for rules sync."
+"socket".msg = "Rule 1: the engine opens no network connection; only git does, for rules sync."
 "subprocess".msg = "Rule 3: subprocess (git) only in change/git.py."
 "asyncio.create_subprocess_exec".msg = "Rule 3: subprocess (git) only in change/git.py."
 "os.system".msg = "Rule 3: subprocess (git) only in change/git.py."
@@ -105,7 +105,7 @@ root_packages = ["codetenet", "urllib", "http"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Rule 1: the engine makes no AI or network calls"
+name = "Rule 1: no AI or network calls, except git for rules sync"
 type = "forbidden"
 source_modules = ["codetenet"]
 forbidden_modules = [

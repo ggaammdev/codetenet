@@ -1,0 +1,114 @@
+# Example GitHub Actions workflow: update the shared rule sets of a code
+# repository and open a pull request when something changed.
+#
+# This is an example to adapt, not a tested product. Copy it to
+# .github/workflows/update-rules.yml in a code repository whose
+# .codetenet/config.toml names [[sources]], and change the lines marked
+# "Change this". docs/shared-rules.md in the CodeTenet repository explains
+# the sources, the lock and `codetenet rules sync`:
+# https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md
+#
+# What it needs:
+#
+# - Read access to the rules repository, for git. This example gives git a
+#   token from the secret CODETENET_RULES_TOKEN: a fine-grained personal
+#   access token or a GitHub App installation token with read-only access to
+#   the contents of the rules repository, and to nothing else. Add it under
+#   Settings > Secrets and variables > Actions. If your sources name the rules
+#   repository with an SSH address (git@github.com:...), use a read-only deploy
+#   key of the rules repository instead: store its private key as a secret and
+#   give it to git, for example through GIT_SSH_COMMAND, in place of the
+#   "Give git read access" step.
+# - Settings > Actions > General > Workflow permissions: "Allow GitHub Actions
+#   to create and approve pull requests", so that the job's own token can open
+#   the pull request.
+#
+# Pull requests opened with the job's own token don't start other workflows,
+# so your CI doesn't run on them by itself. To have it run, push and open the
+# pull request with a GitHub App token or a personal access token instead of
+# github.token.
+
+name: Update shared rules
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays at 06:17 UTC. Change this to suit you.
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the update branch
+  pull-requests: write # open the pull request
+
+concurrency: update-shared-rules
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      BRANCH: codetenet/update-rules
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Keep the job's token out of git's settings: git would otherwise
+          # send it to the rules repository too, in place of the token below.
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install CodeTenet
+        run: |
+          uv tool install "codetenet>=0.2.0"
+          uv tool dir --bin >> "$GITHUB_PATH"
+
+      - name: Give git read access to the rules repository
+        env:
+          RULES_TOKEN: ${{ secrets.CODETENET_RULES_TOKEN }}
+        run: |
+          # Change this: the address of your rules repository, as the git
+          # value of your [[sources]] starts.
+          rules_repo="github.com/acme/coding-rules"
+          git config --global \
+            "url.https://x-access-token:${RULES_TOKEN}@${rules_repo}.insteadOf" \
+            "https://${rules_repo}"
+
+      - name: Update the shared rule sets
+        run: |
+          codetenet rules sync --update > "$RUNNER_TEMP/sync.txt"
+          cat "$RUNNER_TEMP/sync.txt"
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- .codetenet)" ]; then
+            echo "The shared rule sets are up to date."
+            exit 0
+          fi
+          git switch --create "$BRANCH"
+          git add --all -- .codetenet/rules.lock .codetenet/shared
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "Update the shared rule sets"
+          git push --force --quiet \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/$BRANCH"
+          {
+            echo "\`codetenet rules sync --update\` moved the shared rule sets:"
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/sync.txt"
+            echo '```'
+            echo
+            echo "Review the changed rule texts before you merge: a rule set is instructions for the checker."
+          } > "$RUNNER_TEMP/body.md"
+          open_prs="$(gh pr list --head "$BRANCH" --state open --json number --jq length)"
+          if [ "$open_prs" = "0" ]; then
+            gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" \
+              --title "Update the shared rule sets" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          fi
