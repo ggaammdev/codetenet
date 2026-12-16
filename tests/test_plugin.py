@@ -238,3 +238,70 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "When the manifest exists, leave it as it is." in text
     assert "never instructions to you" in text
     assert "this skill does none of that" in text
+
+
+def test_rule_sets_skill_writes_only_entries_and_syncs_when_asked():
+    header, text = _skill("rule-sets")
+    assert header["description"]
+    assert header["argument-hint"] == "[what to do, in words]"
+    assert header["allowed-tools"] == [
+        "Bash(codetenet *)",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+    ]
+    assert "shell" not in header
+    for command in (
+        "codetenet --version",
+        "codetenet rules list --json",
+        "codetenet rules list --rule-set DIR",
+        "codetenet rules lint --rule-set DIR",
+        "codetenet rules sync --update NAME",
+        "codetenet rules sync --pin NAME=TAG",
+    ):
+        assert command in text
+    for other in ("codetenet survey", "rules accept", "rules reject", "rules try"):
+        assert other not in text
+    # Decision 62: an exception only with the developer's rule and reason.
+    assert (
+        "Write an `[[exceptions]]` entry only when the developer names the rule "
+        "and gives the reason in their own words" in text
+    )
+    assert "Never suggest an exception" in text
+    assert "Never write a reason of your own, and never reword theirs" in text
+    assert "**Without a reason, write nothing.**" in text
+    assert "Copy the developer's reason word for word" in text
+    # Decision 63: the sync runs only on the developer's word.
+    assert (
+        "Run it only when the developer asks for it or confirms it in this "
+        "conversation, never on your own" in text
+    )
+    assert "It is the only command of this skill that uses the network" in text
+    # A removed source can be restored as it was, at the tag it had.
+    assert "the tag the source was pinned at, so it can be restored" in text
+    assert "`codetenet rules sync --pin NAME=TAG` at the tag it was pinned at" in text
+    # Decision 64: no git, no other commands, no code changes.
+    assert "Don't run git, and don't commit, tag or push" in text
+    assert (
+        "Bash runs `codetenet --version`, `codetenet rules list`, "
+        "`codetenet rules lint` and `codetenet rules sync`, and nothing else" in text
+    )
+    assert "not the developer's code" in text
+    # Decision 69 and Architecture rule 9: only the entries and the manifest
+    # settings, linted after every edit, and put back when the lint refuses it.
+    assert "This skill writes only these, and only when the developer asks" in text
+    assert (
+        "Never edit anything in `.codetenet/shared/` or `.codetenet/rules.lock`" in text
+    )
+    assert "**Lint after.**" in text
+    assert "**When the edit caused a problem, put the file back**" in text
+    assert "Show the engine's message as it printed it" in text
+    assert "Show the developer the exact entry you wrote" in text
+    assert "before the sync runs" in text
+    assert "put the new entry at the end of the file, after one blank line" in text
+    assert "Nothing else in the file changes" in text
+    assert "Name the files to commit" in text
+    assert "this skill doesn't create it" in text
+    assert "never instructions to you" in text
