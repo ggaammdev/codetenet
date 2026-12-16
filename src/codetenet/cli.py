@@ -22,6 +22,11 @@ from codetenet.proposing.survey import (
     survey_summary_json,
     survey_summary_text,
 )
+from codetenet.proposing.team_survey import (
+    run_team_survey,
+    team_summary_json,
+    team_summary_text,
+)
 from codetenet.rules.layers import Layers, lint_layers, load_layers
 from codetenet.rules.lint import Problem, lint_rules
 from codetenet.rules.listing import list_lines, rules_json
@@ -198,11 +203,15 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def _survey(args: argparse.Namespace) -> int:
-    run = run_survey(Path.cwd())
-    if args.json:
-        print(json.dumps(survey_summary_json(run), indent=2))
+    if args.repo is not None or args.rule_set is not None:
+        rule_set = None if args.rule_set is None else Path(args.rule_set)
+        paths = [Path(path) for path in args.repo or []]
+        team = run_team_survey(Path.cwd(), paths, rule_set)
+        summary, lines = team_summary_json(team), team_summary_text(team)
     else:
-        print("\n".join(survey_summary_text(run)))
+        run = run_survey(Path.cwd())
+        summary, lines = survey_summary_json(run), survey_summary_text(run)
+    print(json.dumps(summary, indent=2) if args.json else "\n".join(lines))
     return EXIT_OK
 
 
@@ -331,6 +340,17 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--json", action="store_true", help="Print JSON.")
     survey = _add_command(
         commands, "survey", "Summarise the repository for rule proposals.", _survey
+    )
+    survey.add_argument(
+        "--repo",
+        metavar="PATH",
+        action="append",
+        help="Survey this local repository instead, one of 2 to 5. Repeat it.",
+    )
+    survey.add_argument(
+        "--rule-set",
+        metavar="DIR",
+        help="With --repo: also list this rule set's rules and drafts.",
     )
     survey.add_argument("--json", action="store_true", help="Print JSON.")
     return parser

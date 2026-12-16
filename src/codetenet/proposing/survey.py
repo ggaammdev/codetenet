@@ -83,20 +83,30 @@ def render_survey(survey: Survey, parts: Sequence[SamplePart]) -> str:
     sections = [
         f"# Repository survey: {survey.root.name}",
         INTRO,
-        "## Languages",
-        *_languages(survey),
-        "## Folders",
-        *_folders(survey),
-        "## Lint and format settings",
-        *_settings(survey),
-        "## Guideline documents",
-        *_guidelines(survey),
-        "## Existing rules",
-        *_rules(survey.rules),
-        "## Sample files",
-        *sample_section(survey.sources, parts),
+        *survey_sections(survey, parts),
     ]
     return "\n\n".join(sections) + "\n"
+
+
+def survey_sections(
+    survey: Survey, parts: Sequence[SamplePart], heading: str = "##"
+) -> list[str]:
+    """Return the blocks of the survey's sections, each heading starting with
+    ``heading``: languages, folders, settings, guidelines, rules and sample."""
+    return [
+        f"{heading} Languages",
+        *_languages(survey),
+        f"{heading} Folders",
+        *_folders(survey),
+        f"{heading} Lint and format settings",
+        *_settings(survey),
+        f"{heading} Guideline documents",
+        *_guidelines(survey),
+        f"{heading} Existing rules",
+        *_rules(survey.rules),
+        f"{heading} Sample files",
+        *sample_section(survey.sources, parts),
+    ]
 
 
 def language_stats(sources: Sequence[SourceFile]) -> dict[str, dict[str, int]]:
@@ -291,7 +301,7 @@ def survey_summary_text(run: SurveyRun) -> list[str]:
     lines = [
         f"Survey: {run.survey_file}",
         f"{len(survey.files)} file(s); source files: {languages or 'none'}; "
-        f"{len(survey.sample)} in the sample, {_parts_text(run.parts)}.",
+        f"{len(survey.sample)} in the sample, {parts_text(run.parts)}.",
         f"{len(survey.settings)} lint or format settings file(s), "
         f"{len(survey.guidelines)} guideline document(s), "
         f"{survey.rules.count} existing rule(s).",
@@ -304,7 +314,8 @@ def survey_summary_text(run: SurveyRun) -> list[str]:
     return lines
 
 
-def _parts_text(parts: Sequence[SamplePart]) -> str:
+def parts_text(parts: Sequence[SamplePart]) -> str:
+    """Return where the sample is, such as ``in 2 part file(s) next to it (...)``."""
     if not parts:
         return "in no part file"
     names = parts[0].file_name

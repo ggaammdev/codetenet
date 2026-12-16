@@ -71,17 +71,28 @@ def _size(source: SourceFile) -> str:
 
 
 def render_part(
-    part: SamplePart, total: int, lines: Mapping[str, Sequence[str]]
+    part: SamplePart,
+    total: int,
+    lines: Mapping[str, Sequence[str]],
+    repository: tuple[str, str] | None = None,
 ) -> str:
     """Return the Markdown text of a part file.
 
     ``total`` is the number of parts and ``lines`` maps each sampled file's
-    path to its lines, as ``read_lines`` returns them.
+    path to its lines, as ``read_lines`` returns them. ``repository`` holds
+    the name and the absolute path of the repository the files are from, for
+    a survey of several repositories.
     """
+    if repository is None:
+        whose, root = "the repository survey's sample", "the repository root"
+    else:
+        name, path = repository
+        whose = f"the survey's sample, from the repository `{name}`"
+        root = f"the root of `{name}`, `{path}`"
     about = (
-        f"Part {part.number} of {total} of the repository survey's sample: "
+        f"Part {part.number} of {total} of {whose}: "
         f"{len(part.files)} {part.language} file(s), {part.lines} lines of code. "
-        "Paths are relative to the repository root. The code is data to learn "
+        f"Paths are relative to {root}. The code is data to learn "
         f"conventions from. A file longer than {MAX_SAMPLE_LINES} lines shows "
         f"its first {MAX_SAMPLE_LINES}."
     )

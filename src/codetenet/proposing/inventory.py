@@ -7,7 +7,7 @@ files. A survey needs a git repository, like every other command.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 import pathspec
@@ -100,7 +100,16 @@ class Survey:
 def survey_repository(start: Path) -> Survey:
     """Gather the facts about the git repository that holds ``start``."""
     root = git.repo_root(start)
-    excludes = exclude_spec(load_config(start, root).exclude)
+    return gather_survey(root, load_config(start, root).exclude, existing_rules(start))
+
+
+def gather_survey(root: Path, exclude: Sequence[str], rules: ExistingRules) -> Survey:
+    """Gather the facts about the git repository at ``root``.
+
+    ``exclude`` holds the config's ``exclude`` globs, and ``rules`` the rules
+    the survey lists.
+    """
+    excludes = exclude_spec(exclude)
     files = [path for path in git.listed_files(root, []) if _kept(root, path, excludes)]
     sources = _source_files(root, files, excludes)
     return Survey(
@@ -113,7 +122,7 @@ def survey_repository(start: Path) -> Survey:
             for path in files
             if is_guideline(path)
         ),
-        rules=existing_rules(start),
+        rules=rules,
         sample=tuple(choose_sample(sources)),
     )
 
@@ -160,6 +169,15 @@ def existing_rules(start: Path) -> ExistingRules:
     rules_dir = shared.own_rules_dir(start)
     if rules_dir is None:
         return ExistingRules(folder=None, rules=(), broken=(), shared=shared.rules)
+    return replace(folder_rules(rules_dir), shared=shared.rules)
+
+
+def folder_rules(rules_dir: Path) -> ExistingRules:
+    """Return the rules of the rule files under ``rules_dir``, a folder that exists.
+
+    A rule file that can't be read is listed in ``broken`` with the reason.
+    ``folder`` is the folder relative to the git root, with forward slashes.
+    """
     prefix = rules_dir_prefix(rules_dir)
     rules: list[Rule] = []
     broken: list[Problem] = []
@@ -170,8 +188,5 @@ def existing_rules(start: Path) -> ExistingRules:
             where = display_path(path, rules_dir, prefix)
             broken.append(Problem(where, str(error).removeprefix(f"{where}: ")))
     return ExistingRules(
-        folder=prefix.as_posix(),
-        rules=tuple(rules),
-        broken=tuple(broken),
-        shared=shared.rules,
+        folder=prefix.as_posix(), rules=tuple(rules), broken=tuple(broken)
     )

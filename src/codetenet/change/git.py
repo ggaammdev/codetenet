@@ -71,6 +71,19 @@ def repo_root(start: Path) -> Path:
     return Path(result.stdout.strip()).resolve()
 
 
+def top_level(folder: Path) -> tuple[Path | None, str]:
+    """Return the root of the git repository that holds ``folder``.
+
+    When there is none, returns ``None`` and git's message on one line, for
+    an error that names the folder.
+    """
+    result = _run(folder, ["rev-parse", "--show-toplevel"])
+    if result.returncode != 0 or not result.stdout.strip():
+        said = " ".join(result.stderr.split()) or f"exit code {result.returncode}"
+        return None, said
+    return Path(result.stdout.strip()).resolve(), ""
+
+
 def ref_exists(root: Path, ref: str) -> bool:
     """Return whether ``ref`` names a commit in the repository at ``root``."""
     if not ref or ref.startswith("-"):
