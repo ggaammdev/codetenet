@@ -114,14 +114,31 @@ def find_change(
         commit = git.merge_base(root, base_ref)
         candidates = dict(parse_diff(git.diff_from(root, commit)))
         candidates.update(dict.fromkeys(git.untracked_files(root)))
-    excludes = exclude_spec(config.exclude)
-    files = [
+    files = _kept_files(root, candidates, exclude_spec(config.exclude))
+    return Change(root=root, base=base_ref, merge_base=commit, files=tuple(files))
+
+
+def repository_files(root: Path, exclude: Sequence[str] = ()) -> list[ChangedFile]:
+    """Return the files of the repository at ``root`` that a check with
+    ``--paths <root>`` covers, each with every line counted as changed.
+
+    ``exclude`` is the repository's ``exclude`` setting; the usual skips
+    apply too.
+    """
+    candidates: dict[str, Ranges | None] = dict.fromkeys(git.listed_files(root, []))
+    return _kept_files(root, candidates, exclude_spec(exclude))
+
+
+def _kept_files(
+    root: Path, candidates: dict[str, Ranges | None], excludes: pathspec.PathSpec
+) -> list[ChangedFile]:
+    """Return the candidates that are not skipped and have a changed line, sorted."""
+    return [
         changed
         for path in sorted(candidates)
         if skip_reason(root, path, excludes) is None
         and (changed := _changed_file(root, path, candidates[path])).changed_lines
     ]
-    return Change(root=root, base=base_ref, merge_base=commit, files=tuple(files))
 
 
 def _changed_file(root: Path, path: str, ranges: Ranges | None) -> ChangedFile:

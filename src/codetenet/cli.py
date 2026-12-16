@@ -7,12 +7,13 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from codetenet import __version__
+from codetenet.arguments import build_parser
 from codetenet.change.files import find_change
 from codetenet.checking.explain import ai_rules_note, explain_json, explain_lines
 from codetenet.checking.prepare import prepare_run, summary_json, summary_text
 from codetenet.checking.regex_check import regex_report
 from codetenet.checking.report import Report, report_json, report_text
+from codetenet.checking.try_rules import try_json, try_lines, try_rules
 from codetenet.checking.verify import verify_run
 from codetenet.errors import CodeTenetError
 from codetenet.model import Change, Rule
@@ -29,7 +30,14 @@ from codetenet.proposing.team_survey import (
 )
 from codetenet.rules.layers import Layers, lint_layers, load_layers
 from codetenet.rules.lint import Problem, lint_rules
-from codetenet.rules.listing import list_lines, rules_json
+from codetenet.rules.listing import (
+    RULE_SET_HEADER,
+    list_lines,
+    rule_set_rules,
+    rule_sets_json,
+    rules_json,
+    rules_table,
+)
 from codetenet.rules.loader import load_rules, no_rules_dir_error, rule_files
 from codetenet.rules.ruleset import lint_rule_sets
 from codetenet.rules.select import Selection, select_rules
@@ -54,13 +62,17 @@ def _layers() -> Layers:
     return layers
 
 
+def _refuse_both(args: argparse.Namespace, verb: str) -> None:
+    if args.rule_set and args.rules_dir is not None:
+        raise CodeTenetError(
+            f"Pass --rules-dir or --rule-set, not both: --rules-dir {verb}s one "
+            f"rules folder, --rule-set {verb}s rule sets in a rules repository."
+        )
+
+
 def _rules_lint(args: argparse.Namespace) -> int:
+    _refuse_both(args, "lint")
     if args.rule_set:
-        if args.rules_dir is not None:
-            raise CodeTenetError(
-                "Pass --rules-dir or --rule-set, not both: --rules-dir lints one "
-                "rules folder, --rule-set lints rule sets in a rules repository."
-            )
         lint = lint_rule_sets([Path(folder) for folder in args.rule_set])
         return _print_lint(
             lint.problems,
@@ -85,6 +97,9 @@ def _print_lint(problems: Sequence[Problem], clean: str) -> int:
 
 
 def _rules_list(args: argparse.Namespace) -> int:
+    _refuse_both(args, "list")
+    if args.rule_set:
+        return _list_rule_sets([Path(folder) for folder in args.rule_set], args.json)
     if args.rules_dir is None:
         layers = _layers()
         rules_dir, rules, shared = layers.rules_dir, list(layers.rules), layers.shared
@@ -101,20 +116,53 @@ def _rules_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _rules_accept(args: argparse.Namespace) -> int:
+def _list_rule_sets(folders: list[Path], as_json: bool) -> int:
+    rules = rule_set_rules(folders)
+    if as_json:
+        print(json.dumps(rule_sets_json(rules), indent=2))
+    elif not rules:
+        print("No rules in the rule set(s) yet.")
+    else:
+        print("\n".join(rules_table(rules, True, RULE_SET_HEADER)))
+    return EXIT_OK
+
+
+def _draft_ids(args: argparse.Namespace, verb: str) -> list[str] | None:
+    """Return the named drafts, or ``None`` for ``--all``."""
     if args.all == bool(args.rule_ids):
         raise CodeTenetError(
-            "Name the proposed rules to accept, for example "
-            "codetenet rules accept python/no-print, or pass --all to accept "
+            f"Name the proposed rules to {verb}, for example "
+            f"codetenet rules {verb} python/no-print, or pass --all to {verb} "
             "every one, but not both."
         )
-    accepted = accept_rules(Path.cwd(), None if args.all else args.rule_ids)
+    return None if args.all else args.rule_ids
+
+
+def _rule_set(args: argparse.Namespace) -> Path | None:
+    return None if args.rule_set is None else Path(args.rule_set)
+
+
+def _rules_accept(args: argparse.Namespace) -> int:
+    ids = _draft_ids(args, "accept")
+    accepted = accept_rules(Path.cwd(), ids, _rule_set(args))
     _print_handled("Accepted", "moved to", accepted)
     return EXIT_OK
 
 
 def _rules_reject(args: argparse.Namespace) -> int:
-    _print_handled("Rejected", "deleted", reject_rules(Path.cwd(), args.rule_ids))
+    ids = _draft_ids(args, "reject")
+    rejected = reject_rules(Path.cwd(), ids, _rule_set(args))
+    _print_handled("Rejected", "deleted", rejected)
+    return EXIT_OK
+
+
+def _rules_try(args: argparse.Namespace) -> int:
+    repos = [Path(path) for path in args.repo or []]
+    result = try_rules(Path.cwd(), Path(args.rules_dir), repos)
+    if args.json:
+        print(json.dumps(try_json(result), indent=2))
+    else:
+        print("\n".join(try_lines(result)))
     return EXIT_OK
 
 
@@ -215,147 +263,6 @@ def _survey(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _add_change_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--base",
-        metavar="REF",
-        help="Compare with this branch or commit. Default: base_branch in "
-        ".codetenet/config.toml, then origin/HEAD, main, master.",
-    )
-    parser.add_argument(
-        "--paths",
-        metavar="P",
-        nargs="+",
-        help="Check these files or folders in full instead of the change.",
-    )
-    parser.add_argument(
-        "--rules-dir",
-        metavar="DIR",
-        help="The rules folder. Default: .codetenet/rules/ found from here.",
-    )
-    parser.add_argument("--json", action="store_true", help="Print JSON.")
-
-
-def _add_check_options(parser: argparse.ArgumentParser) -> None:
-    _add_change_options(parser)
-    parser.add_argument(
-        "--explain",
-        action="store_true",
-        help="Show which rules apply to each changed file, without checking.",
-    )
-
-
-def _add_command(
-    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
-    name: str,
-    help_text: str,
-    func: Callable[[argparse.Namespace], int],
-) -> argparse.ArgumentParser:
-    parser = subparsers.add_parser(name, help=help_text)
-    parser.set_defaults(func=func)
-    return parser
-
-
-def _add_rules_commands(
-    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
-) -> None:
-    lint = _add_command(subparsers, "lint", "Validate rule files.", _rules_lint)
-    list_ = _add_command(subparsers, "list", "List the rules.", _rules_list)
-    list_.add_argument("--json", action="store_true", help="Print JSON.")
-    for parser in (lint, list_):
-        parser.add_argument(
-            "--rules-dir",
-            metavar="DIR",
-            help="The rules folder. Default: .codetenet/rules/ found from here.",
-        )
-    lint.add_argument(
-        "--rule-set",
-        metavar="DIR",
-        action="append",
-        help="Lint the rule set in this folder of a rules repository instead. "
-        "Can be repeated. Not with --rules-dir.",
-    )
-    accept = _add_command(
-        subparsers, "accept", "Move proposed rules to .codetenet/rules/.", _rules_accept
-    )
-    reject = _add_command(subparsers, "reject", "Delete proposed rules.", _rules_reject)
-    for parser, nargs in ((accept, "*"), (reject, "+")):
-        parser.add_argument(
-            "rule_ids", metavar="RULE_ID", nargs=nargs, help="A rule's ID."
-        )
-    accept.add_argument("--all", action="store_true", help="Accept every one.")
-    sync = _add_command(
-        subparsers,
-        "sync",
-        "Fetch the rule sets the config names into .codetenet/shared/.",
-        _rules_sync,
-    )
-    sync.add_argument(
-        "--update",
-        metavar="NAME",
-        nargs="*",
-        help="Move the named sources, or all, to their newest tag.",
-    )
-    sync.add_argument(
-        "--pin",
-        metavar="NAME=TAG",
-        action="append",
-        default=[],
-        help="Move this source to this tag. Can be repeated.",
-    )
-    sync.add_argument("--json", action="store_true", help="Print JSON.")
-
-
-def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser with every sub-command registered."""
-    parser = argparse.ArgumentParser(
-        prog="codetenet",
-        description="Check a change against your company's coding rules.",
-    )
-    parser.add_argument("--version", action="version", version=__version__)
-    commands = parser.add_subparsers(title="commands", metavar="COMMAND")
-
-    rules = commands.add_parser("rules", help="Work with rule files.")
-    _add_rules_commands(rules.add_subparsers(title="rules commands", metavar="COMMAND"))
-    check = _add_command(
-        commands, "check", "Check the change with regex rules only.", _check
-    )
-    _add_check_options(check)
-    prepare = _add_command(
-        commands,
-        "prepare",
-        "Run regex rules and write AI batches to a run folder.",
-        _prepare,
-    )
-    _add_change_options(prepare)
-    verify = _add_command(
-        commands, "verify", "Verify AI findings and print the final report.", _verify
-    )
-    verify.add_argument(
-        "--run-dir",
-        metavar="DIR",
-        required=True,
-        help="The run folder codetenet prepare printed.",
-    )
-    verify.add_argument("--json", action="store_true", help="Print JSON.")
-    survey = _add_command(
-        commands, "survey", "Summarise the repository for rule proposals.", _survey
-    )
-    survey.add_argument(
-        "--repo",
-        metavar="PATH",
-        action="append",
-        help="Survey this local repository instead, one of 2 to 5. Repeat it.",
-    )
-    survey.add_argument(
-        "--rule-set",
-        metavar="DIR",
-        help="With --repo: also list this rule set's rules and drafts.",
-    )
-    survey.add_argument("--json", action="store_true", help="Print JSON.")
-    return parser
-
-
 def _write_utf8() -> None:
     """Print UTF-8 everywhere. On Windows, piped output would otherwise use
     the ANSI code page and fail on characters it lacks."""
@@ -364,12 +271,27 @@ def _write_utf8() -> None:
             stream.reconfigure(encoding="utf-8")
 
 
+COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "rules lint": _rules_lint,
+    "rules list": _rules_list,
+    "rules accept": _rules_accept,
+    "rules reject": _rules_reject,
+    "rules try": _rules_try,
+    "rules sync": _rules_sync,
+    "check": _check,
+    "prepare": _prepare,
+    "verify": _verify,
+    "survey": _survey,
+}
+"""The function that runs each command, by the name ``arguments.py`` sets."""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code."""
     _write_utf8()
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
-    func = getattr(args, "func", None)
+    func = COMMANDS.get(getattr(args, "command", ""))
     if func is None:
         parser.print_help(sys.stderr)
         return EXIT_USAGE

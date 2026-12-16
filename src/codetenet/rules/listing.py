@@ -1,16 +1,27 @@
 """The output of ``codetenet rules list``: a table of the rules, or JSON.
 
 Also the lines that list recorded exceptions, which the check's report uses
-too.
+too, and the rules of rule sets in a rules repository for
+``codetenet rules list --rule-set``.
 """
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
+from codetenet.errors import CodeTenetError
 from codetenet.model import Rule, RuleException
+from codetenet.rules.ruleset import (
+    MANIFEST_NAME,
+    RULES_FOLDER,
+    load_rule_set,
+    rule_set_prefix,
+)
 
 LOCKED_MARK = " (locked)"
 EVERYWHERE = "everywhere"
+SOURCE_HEADER = "SOURCE"
+RULE_SET_HEADER = "RULE SET"
 
 
 def rules_json(
@@ -78,14 +89,54 @@ def rule_summary(rule: Rule) -> dict[str, Any]:
     }
 
 
-def rules_table(rules: list[Rule], shared: bool = False) -> list[str]:
+def rule_set_rules(folders: Sequence[Path]) -> list[Rule]:
+    """Load the rules of the rule sets in ``folders``, set by set.
+
+    Each rule's ``source`` is its rule set's folder as messages name it
+    (``rule_set_prefix``), and locked rules are marked. A rule set may have no
+    rule yet. A folder given twice is listed once. Raises ``CodeTenetError``
+    for a folder that doesn't exist and for the problems ``load_rule_set``
+    stops at.
+    """
+    unique: dict[Path, Path] = {}
+    for folder in folders:
+        unique.setdefault(folder.resolve(), folder)
+    rules: list[Rule] = []
+    for folder in unique.values():
+        if not folder.is_dir():
+            raise CodeTenetError(
+                f"The rule set folder {folder.as_posix()} does not exist. Pass the "
+                f"folder that holds {MANIFEST_NAME} and the {RULES_FOLDER}/ folder."
+            )
+        source = rule_set_prefix(folder).as_posix()
+        rules += load_rule_set(folder, source, allow_empty=True)
+    return rules
+
+
+def rule_sets_json(rules: Sequence[Rule]) -> list[dict[str, Any]]:
+    """Return the rules of ``rule_set_rules`` as ``rules list --rule-set --json``
+    shows them: as ``rules list --json`` without ``source`` and
+    ``exceptions``, and with ``rule_set``, the rule set's folder."""
+    return [
+        {
+            ("rule_set" if key == "source" else key): value
+            for key, value in rule_summary(rule).items()
+        }
+        for rule in rules
+    ]
+
+
+def rules_table(
+    rules: list[Rule], shared: bool = False, source_header: str = SOURCE_HEADER
+) -> list[str]:
     """Return the rules as the lines of a table with ID, title, severity, kind
     and scope.
 
-    With ``shared`` (the config has sources), a source column comes before the
-    scope, with ``(locked)`` after the source of a locked rule.
+    With ``shared`` (the config has sources, or the rules come from rule sets),
+    a column headed ``source_header`` comes before the scope, with each rule's
+    ``source`` and ``(locked)`` after the source of a locked rule.
     """
-    header = ("ID", "TITLE", "SEVERITY", "KIND", *(("SOURCE",) if shared else ()))
+    header = ("ID", "TITLE", "SEVERITY", "KIND", *((source_header,) if shared else ()))
     rows = [(*header, "SCOPE")]
     rows += [
         (

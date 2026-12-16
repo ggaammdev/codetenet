@@ -189,20 +189,20 @@ def mark_rules(rules: Iterable[Rule], manifest: Manifest, source: str) -> list[R
     ]
 
 
-def load_rule_set(folder: Path, source: str) -> list[Rule]:
+def load_rule_set(folder: Path, source: str, allow_empty: bool = False) -> list[Rule]:
     """Load the rules of the rule set in ``folder``, sorted by path.
 
     Each rule gets ``source`` and its ``locked`` mark. Raises
     ``CodeTenetError`` for the first problem: the manifest, an engine older
     than ``requires_codetenet``, a broken rule file, a rule set without a rule
-    file, or a ``locked`` entry that matches no rule.
+    file (unless ``allow_empty``), or a ``locked`` entry that matches no rule.
     """
     prefix = rule_set_prefix(folder)
     manifest = read_manifest(folder)
     check_engine_version(manifest, _manifest_where(prefix))
     rules_dir = folder / RULES_FOLDER
     paths = _rule_paths(rules_dir)
-    if not paths:
+    if not paths and not allow_empty:
         raise CodeTenetError(f"{_rules_where(prefix)}: {NO_RULE_FILE}")
     rules = [load_rule_file(path, rules_dir, prefix / RULES_FOLDER) for path in paths]
     reasons = locked_problems(manifest, (rule.id for rule in rules))

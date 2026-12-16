@@ -23,8 +23,9 @@ from pathlib import Path
 
 from codetenet.change import git
 from codetenet.change.config import load_config
+from codetenet.change.repositories import check_names, repository_root
 from codetenet.errors import CodeTenetError
-from codetenet.proposing.accept import PROPOSED_DIR_PARTS
+from codetenet.proposing.accept import DRAFTS_FOLDER
 from codetenet.proposing.inventory import (
     ExistingRules,
     Survey,
@@ -38,13 +39,6 @@ from codetenet.rules.ruleset import MANIFEST_NAME, RULES_FOLDER
 
 MIN_REPOSITORIES = 2
 MAX_REPOSITORIES = 5
-DRAFTS_FOLDER = PROPOSED_DIR_PARTS[-1]
-"""A rule set's drafts are in this folder of it, next to ``rules/``."""
-
-PASS_ROOTS = (
-    "Pass the root folder of a local clone of each repository, absolute or "
-    "relative to the current folder."
-)
 
 
 @dataclass(frozen=True)
@@ -98,8 +92,8 @@ def repository_roots(start: Path, paths: Sequence[Path]) -> list[Path]:
     two repositories have the same name.
     """
     _check_count(len(paths))
-    roots = [_repository_root(start, path) for path in paths]
-    _check_names(roots)
+    roots = [repository_root(start, path) for path in paths]
+    check_names(roots)
     return roots
 
 
@@ -177,47 +171,6 @@ def _check_count(count: int) -> None:
             f"and {count} were named. Leave out {count - MAX_REPOSITORIES}, so "
             f"that the {MAX_REPOSITORIES} that stand best for the team remain."
         )
-
-
-def _repository_root(start: Path, path: Path) -> Path:
-    folder = (start / path).resolve()
-    if not folder.exists():
-        raise CodeTenetError(f"--repo {path}: {folder} does not exist. {PASS_ROOTS}")
-    if not folder.is_dir():
-        raise CodeTenetError(f"--repo {path}: {folder} is a file. {PASS_ROOTS}")
-    root, said = git.top_level(folder)
-    if root is None:
-        raise CodeTenetError(
-            f"--repo {path}: {folder} is not a git repository ({said}). "
-            f"{PASS_ROOTS} Clone a repository first if there is no local clone."
-        )
-    if not root.samefile(folder):
-        raise CodeTenetError(
-            f"--repo {path}: {folder} is not the root folder of a git repository: "
-            f"it is inside {root}. Pass the root folder of each repository, the "
-            f"one that holds .git, for example --repo {root}."
-        )
-    return folder
-
-
-def _check_names(roots: Sequence[Path]) -> None:
-    seen: dict[str, Path] = {}
-    for root in roots:
-        key = root.name.casefold()
-        if key not in seen:
-            seen[key] = root
-        elif seen[key] == root:
-            raise CodeTenetError(
-                f"The repository {root} is named twice. Name each repository once, "
-                "with one --repo PATH."
-            )
-        else:
-            raise CodeTenetError(
-                f"Two repositories have the same name, {root.name}: {seen[key]} "
-                f"and {root}. A survey names each repository by the last part of "
-                "its path, so rename the folder of one clone (or clone it again "
-                "into a folder with another name) and try again."
-            )
 
 
 def _survey_one(root: Path) -> TeamRepository:
