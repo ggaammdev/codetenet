@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea. The planned work is in the issues labelled [roadmap](https://github.com/ggaammdev/codetenet/issues?q=label%3Aroadmap): if one of them covers your idea, add to it instead.
+        Thanks for the idea. The planned work is in the issues labeled [roadmap](https://github.com/ggaammdev/codetenet/issues?q=label%3Aroadmap): if one of them covers your idea, add to it instead.
   - type: textarea
     id: problem
     attributes:

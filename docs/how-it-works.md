@@ -65,7 +65,7 @@ The batches show each rule as its file states it, wherever it came from, so laye
 A false finding is the main risk of an AI check: a developer who gets a few wrong ones stops reading the report. So:
 
 - **Every finding names the rule, the file and the line, and quotes the code.**
-- **The engine checks every AI finding before it reaches the report.** It drops a finding when its rule or file was not in that batch, when its quote is not found within 3 lines of the line it names (compared with whitespace normalised; when the quote is found nearby, the line number is corrected), when that line is not a changed line, or when it repeats another finding. The report's summary counts the dropped findings by reason.
+- **The engine checks every AI finding before it reaches the report.** It drops a finding when its rule or file was not in that batch, when its quote is not found within 3 lines of the line it names (compared with whitespace normalized; when the quote is found nearby, the line number is corrected), when that line is not a changed line, or when it repeats another finding. The report's summary counts the dropped findings by reason.
 - **A skipped batch can never look like a clean result.** A batch without its findings file, or with one that is not valid JSON in the answer format, is an error (exit code 2) that names the batch.
 - **When unsure, don't report.** The batch instructions say so, and that an empty list is a good answer.
 - **Allowed exceptions stay visible.** A `codetenet: allow <rule-id> <reason>` comment silences one rule where it stands (its own line and the line below), and the report lists every allow comment in the change with its reason (see [writing-rules.md](writing-rules.md#allowed-exceptions)).
@@ -103,7 +103,7 @@ The baseline's numbers leave out its reports on the three allowed lines, because
 What this does and doesn't show:
 
 - **The demo is small and was written together with its rules.** The rules name their look-alikes carefully. Real code bases and rules written in a hurry will do worse.
-- **The baseline also found every planted violation.** CodeTenet's lead came from staying on the changed lines (the baseline reported old violations on unchanged lines in one run) and from giving the same findings every time. The demo doesn't show better judgement than Claude reviewing with the same rules.
+- **The baseline also found every planted violation.** CodeTenet's lead came from staying on the changed lines (the baseline reported old violations on unchanged lines in one run) and from giving the same findings every time. The demo doesn't show better judgment than Claude reviewing with the same rules.
 - **The baseline was measured before the harder traps were added,** so it was not tested on them.
 - **Three runs per side is a small sample,** and other models were not measured.
 - **Outside the demo, CodeTenet has so far been tried on one real repository only.** Treat these numbers as evidence that the mechanics work, not as a promise for your code.

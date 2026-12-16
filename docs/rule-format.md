@@ -69,7 +69,7 @@ Files are read as UTF-8.
 | `exclude` | no | A list of globs in `.gitignore` syntax for files the rule never applies to. |
 | `pattern` | no | A regular expression. With it, the rule is a **regex rule**; without it, an **AI rule**. |
 
-Other header fields are not allowed, so a misspelt field name is reported instead of silently ignored. Write lists in YAML list syntax, for example `languages: [python, java]`.
+Other header fields are not allowed, so a misspelled field name is reported instead of silently ignored. Write lists in YAML list syntax, for example `languages: [python, java]`.
 
 A rule applies to a changed file when the file's language is in `languages`, its path matches `paths` and it matches no glob in `exclude`. Globs are matched against the file's path relative to the repository root, with forward slashes. `codetenet check --explain` shows which rules apply to each changed file, and which rules apply to nothing in the change.
 
@@ -97,7 +97,7 @@ Give each code block a language tag, such as ` ```python ` or ` ```ts `. The rep
 
 **Regex rules** have a `pattern`. CodeTenet runs Python's `re.search` on each changed line, case-sensitively, and reports every line that matches. Regex rules are fast, free, and give the same answer every time, so use one whenever a regex can really decide the rule. Put the pattern in single quotes so YAML leaves backslashes alone. The pattern should match at least one line of every Don't example and no line of any Do example.
 
-**AI rules** have no `pattern`. Claude reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgement, such as architecture, naming or error handling. [writing-rules.md](writing-rules.md#regex-or-ai) has more on choosing between the two.
+**AI rules** have no `pattern`. Claude reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgment, such as architecture, naming or error handling. [writing-rules.md](writing-rules.md#regex-or-ai) has more on choosing between the two.
 
 ## Example: a regex rule
 
@@ -284,6 +284,6 @@ The lock is JSON, with the sources in the config's order:
 
 - `name`, `git` and `folder` are the source's, as the config writes them; `folder` is `""` for the root.
 - `tag` and `commit` are the version the source is pinned to.
-- `files` is the number of files in the copy, and `hash` the SHA-256 over all of them: for each file, in the order of their paths relative to the copy's folder, the path with forward slashes as UTF-8, a zero byte, the file's bytes with every CRLF turned into LF, and a zero byte. Line endings are normalised so that a Windows checkout gives the same hash.
+- `files` is the number of files in the copy, and `hash` the SHA-256 over all of them: for each file, in the order of their paths relative to the copy's folder, the path with forward slashes as UTF-8, a zero byte, the file's bytes with every CRLF turned into LF, and a zero byte. Line endings are normalized so that a Windows checkout gives the same hash.
 
 Every command that loads rules compares the config, the lock and the copies, and stops with a message that says to run `codetenet rules sync` when they disagree.

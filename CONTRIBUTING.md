@@ -8,7 +8,7 @@ Thank you for helping with CodeTenet. Reports of wrong findings are as welcome a
 
 - **Bug report:** a command fails, crashes or does something other than the docs say.
 - **Wrong or missed finding:** the report flags code that follows the rule (a false positive), or misses code that breaks it. Include the rule file, the few code lines and what you expected. Strip private code first: a small made-up example that shows the same thing is best.
-- **Feature request:** something CodeTenet should do. The planned work is in the [issues labelled `roadmap`](https://github.com/ggaammdev/codetenet/issues?q=label%3Aroadmap); add to one of them if it covers your idea.
+- **Feature request:** something CodeTenet should do. The planned work is in the [issues labeled `roadmap`](https://github.com/ggaammdev/codetenet/issues?q=label%3Aroadmap); add to one of them if it covers your idea.
 
 Report a security vulnerability privately, never in an issue: see [SECURITY.md](SECURITY.md).
 

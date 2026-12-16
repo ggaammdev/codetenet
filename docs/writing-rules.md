@@ -86,7 +86,7 @@ You don't have to start from an empty folder. In Claude Code, in your repository
 /codetenet:propose-rules
 ```
 
-The skill runs `codetenet survey`, which summarises the repository (languages, folders, lint settings, guideline documents, existing rules) and writes a sample of its code into part files. Sub-agents read the sample, one part each, and report the conventions the code follows. The skill confirms each candidate by searching the whole repository, and then:
+The skill runs `codetenet survey`, which summarizes the repository (languages, folders, lint settings, guideline documents, existing rules) and writes a sample of its code into part files. Sub-agents read the sample, one part each, and report the conventions the code follows. The skill confirms each candidate by searching the whole repository, and then:
 
 - **drafts up to 10 rules** into `.codetenet/proposed/`, in the rule format, with Do and Don't examples taken from your own code where possible. Each draft ends with an `## Evidence` section: at least 3 files that follow the rule, and any that don't. Checks ignore that section and don't use `.codetenet/proposed/` at all;
 - **lists linter rules to switch on** instead of drafting a rule, when ruff, ESLint or Checkstyle ships a rule made for exactly that convention (for example ruff's `T201` for `print` calls). CodeTenet doesn't change lint settings;

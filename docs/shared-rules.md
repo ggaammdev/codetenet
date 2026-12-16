@@ -1,6 +1,6 @@
 # Shared rule sets
 
-A company's coding rules don't all belong to one repository. Rules for the whole company, for a division or for a team live in a **rules repository** of their own, and each code repository names the rule sets it uses. `codetenet rules sync` copies them into the code repository, pinned to a version tag, and every check reads them from those copies, next to the repository's own rules.
+A company's coding rules don't all belong to one repository, and not every rule belongs in every repository. Rules that several of its repositories share, such as those of a division, a team or a product, live in a **rules repository** of their own, and each code repository chooses the rule sets it uses. A rule set applies only to the repositories that name it. `codetenet rules sync` copies them into the code repository, pinned to a version tag, and every check reads them from those copies, next to the repository's own rules.
 
 To see it work first, jump to the [walkthrough with the demo](#walkthrough-with-the-demo).
 
@@ -22,6 +22,40 @@ To see it work first, jump to the [walkthrough with the demo](#walkthrough-with-
                                        (git: the only
                                         network use)
 ```
+
+## Each repository chooses its rule sets
+
+A rule set applies only to the code repositories that name it in their own `.codetenet/config.toml`. CodeTenet has no server, bot or organization setting that turns a rule set on for every repository.
+
+- A repository without `[[sources]]` uses only its own rules in `.codetenet/rules/`.
+- The repositories in a company's GitHub organization can use different rule sets, or none.
+- A repository stops using a rule set by removing its `[[sources]]` entry, and any `[[exceptions]]` for its rules, and running `codetenet rules sync`, which removes the copy and its lock entry.
+- [Locked rules](#locked-rules) and [recorded exceptions](#recorded-exceptions) apply only while a repository uses the rule set.
+
+Whether a repository has to use a rule set is decided by the company, outside CodeTenet: for example, by the code owners who review changes to `.codetenet/config.toml`.
+
+**Different rule sets for different repositories.** A company's GitHub organization holds many repositories, for different divisions, teams and products, and a rule that fits one of them can be wrong for another. Give each group a rule set of its own, and let each repository name the sets that fit it:
+
+```text
+coding-rules/                       the company's rules repository
+  divisions/payments/codetenet-ruleset.toml
+  divisions/payments/rules/...
+  teams/mobile/codetenet-ruleset.toml
+  teams/mobile/rules/...
+  teams/web/codetenet-ruleset.toml
+  teams/web/rules/...
+```
+
+A payments service names only the payments division's set:
+
+```toml
+[[sources]]
+name = "payments"
+git = "https://git.example.com/acme/coding-rules.git"
+folder = "divisions/payments"
+```
+
+The payments division's mobile app names `divisions/payments` and `teams/mobile`, a web app names only `teams/web`, and a repository that needs only its own rules names none. Rule IDs must be unique across the sets a repository names, so give each set namespaces of its own. A tag covers every rule set in a rules repository, so when a division or team releases its rules on its own schedule, or its rules need their own owners and access, give it a rules repository of its own.
 
 ## Before you start
 

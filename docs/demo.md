@@ -221,7 +221,7 @@ Claude shows the report grouped by file, `must` findings first, with every findi
 | `typescript/no-explicit-any` | regex | 2 |
 | **Total** | | **42**: 33 AI and 9 regex |
 
-The regex findings are the same on every run. The AI findings come from Claude's judgement, so a run can differ from this by a finding or two, and the explanations are worded differently each time.
+The regex findings are the same on every run. The AI findings come from Claude's judgment, so a run can differ from this by a finding or two, and the explanations are worded differently each time.
 
 Here is the engine's report for one file, as `codetenet verify` prints it (Claude shows the same findings in its own layout):
 
