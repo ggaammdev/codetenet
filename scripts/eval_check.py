@@ -7,6 +7,8 @@ Usage:
         [--out-dir DIR] [--baseline-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode codetenet --layered --extra-rules
         --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
+    uv run python scripts/eval_check.py --mode codetenet --rules-from DIR
+        --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode baseline --prepare-only
     uv run python scripts/eval_check.py --mode MODE --score-only [--out-dir DIR]
         [--baseline-dir DIR]
@@ -56,8 +58,14 @@ finding on them as wrong and lists them; the runs are then measured against the
 scale test's targets instead of a baseline: found, correct and agreement at
 least 90%.
 
-Each check run's run-N.json also records the Claude Code version and the
-number of AI batches the engine wrote.
+With --rules-from DIR (codetenet mode, plain demo only), each run builds the
+demo with the rule files in DIR in place of the demo's rules that have the same
+IDs (make_demo_repo.py --rules-from), for example rules written by a skill. The
+files are read once, before the first build. The runs are scored against the
+same answer key.
+
+Each check run's run-N.json also records the Claude Code version, the number of
+AI batches the engine wrote, and the --rules-from folder (null without it).
 
 --prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
 runs nothing. --score-only scores the run-N.json files already in --out-dir.
@@ -296,7 +304,7 @@ def build_repo(args: argparse.Namespace) -> None:
     elif args.layered:
         make_demo_repo.build_layered(args.repo, args.extra_rules)
     else:
-        make_demo_repo.build(args.repo)
+        make_demo_repo.build(args.repo, args.rules)
 
 
 def run_once(index: int, args: argparse.Namespace) -> Path | None:
@@ -343,6 +351,7 @@ def run_once(index: int, args: argparse.Namespace) -> Path | None:
         "claude_version": args.claude_version,
         "layered": args.layered,
         "extra_rules": args.extra_rules,
+        "rules_from": None if args.rules_from is None else args.rules_from.as_posix(),
         "date": date,
         "duration_s": duration,
         "cost_usd": message.get("total_cost_usd"),
@@ -515,11 +524,23 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="with --layered: add the extra rules as the source extra and score them",
     )
+    parser.add_argument(
+        "--rules-from",
+        type=Path,
+        metavar="DIR",
+        help="(codetenet, plain demo) build the demo with the rule files in DIR in "
+        "place of the demo's rules that have the same IDs",
+    )
     args = parser.parse_args()
     if args.layered and args.mode != "codetenet":
         parser.error("--layered needs --mode codetenet")
     if args.extra_rules and not args.layered:
         parser.error("--extra-rules needs --layered")
+    if args.rules_from is not None and (args.mode != "codetenet" or args.layered):
+        parser.error("--rules-from needs --mode codetenet, without --layered")
+    args.rules = None
+    if args.rules_from is not None:
+        args.rules = make_demo_repo.replacement_rules(args.rules_from)
     if args.repo is None:
         layered = make_demo_repo.LAYERED_OUT
         args.repo = layered if args.layered else make_demo_repo.DEFAULT_OUT
