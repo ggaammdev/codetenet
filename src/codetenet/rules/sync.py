@@ -117,7 +117,7 @@ def sync_rule_sets(start: Path, options: SyncOptions) -> SyncResult:
             f"{start} is not inside a git repository. Run {SYNC_COMMAND} inside "
             f"the code repository whose {CONFIG_FILE} names the rule sets."
         )
-    config = load_config(root, root)
+    config = load_config(start, root)
     _check_names(options, config.sources)
     run = _Run(root, config, options, compare_sources(root, config.sources))
     plans = [run.plan(state) for state in run.comparison.sources]

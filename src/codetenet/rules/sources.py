@@ -29,6 +29,7 @@ from codetenet.change.config import CONFIG_PARTS
 from codetenet.errors import CodeTenetError
 from codetenet.model import Source
 from codetenet.rules.lint import Problem
+from codetenet.rules.ruleset import version_key
 
 LOCK_PARTS = (".codetenet", "rules.lock")
 SHARED_PARTS = (".codetenet", "shared")
@@ -308,6 +309,11 @@ def _lock_entry(item: object, number: int) -> LockEntry:
     files = item["files"]
     if not texts_ok or not isinstance(files, int) or isinstance(files, bool):
         raise _lock_error(f"source {number} has a field of the wrong type")
+    if version_key(item["tag"]) is None:
+        raise _lock_error(
+            f'source {number} has the tag "{item["tag"]}", which is not a version '
+            "tag such as v2.4.0"
+        )
     return LockEntry(**{key: item[key] for key in LOCK_FIELDS})
 
 

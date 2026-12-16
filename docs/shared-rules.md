@@ -82,7 +82,7 @@ Before you tag a release, try the rule sets on a few code repositories: a rule t
 
 ## Add a source to a code repository
 
-Name the rule sets in `.codetenet/config.toml` at the root of the code repository, one `[[sources]]` entry each, in the order of the layers:
+Name the rule sets in `.codetenet/config.toml` at the root of the code repository, one `[[sources]]` entry each, in the order of the layers. `[[sources]]` and `[[exceptions]]` are refused in a config file below the root, because the lock and the copies live at the root; use `paths` to limit a rule set to part of the repository.
 
 ```toml
 [[sources]]

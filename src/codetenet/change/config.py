@@ -57,29 +57,42 @@ def load_config(start: Path, root: Path | None = None) -> Config:
     located = _locate(start, root)
     if located is None:
         return Config()
-    path, where = located
+    path, where, below_root = located
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise CodeTenetError(
             f"{where} is not valid TOML: {error}. Fix the file or remove it."
         ) from error
-    return _parse(data, where)
+    config = _parse(data, where)
+    if below_root and config.has_shared_rules:
+        raise CodeTenetError(
+            f"{where}: [[sources]] and [[exceptions]] can only be set in "
+            f"{'/'.join(CONFIG_PARTS)} at the repository's root, where codetenet "
+            "rules sync keeps the lock and the copies. Move them there, and use "
+            "paths in a [[sources]] entry to limit a rule set to this folder."
+        )
+    return config
 
 
-def _locate(start: Path, root: Path | None) -> tuple[Path, str] | None:
-    """Return the config file and its path for messages, relative to where the
-    walk stops, or ``None``."""
+def _locate(start: Path, root: Path | None) -> tuple[Path, str, bool] | None:
+    """Return the config file, its path for messages (relative to where the
+    walk stops), and whether it is below the repository's root; or ``None``.
+
+    The last is ``False`` when no repository root was found."""
     start = start.resolve()
     folders: list[Path] = []
+    at_root = False
     for folder in (start, *start.parents):
         folders.append(folder)
         if folder == root or (root is None and (folder / ".git").exists()):
+            at_root = True
             break
     for folder in folders:
         candidate = folder.joinpath(*CONFIG_PARTS)
         if candidate.is_file():
-            return candidate, candidate.relative_to(folders[-1]).as_posix()
+            where = candidate.relative_to(folders[-1]).as_posix()
+            return candidate, where, at_root and folder != folders[-1]
     return None
 
 

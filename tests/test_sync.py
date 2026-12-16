@@ -352,3 +352,13 @@ def test_only_sync_names_the_fetching_functions():
         if pattern.search(path.read_text(encoding="utf-8"))
     }
     assert naming == {"change/git.py", "rules/sync.py"}
+
+
+def test_a_lock_tag_that_is_not_a_version_tag_is_refused(code, capsys):
+    assert sync(capsys)[0] == 0
+    data = lock(code)
+    data["sources"][0]["tag"] = "main"
+    (code / ".codetenet" / "rules.lock").write_text(json.dumps(data), encoding="utf-8")
+    status, _out, err = sync(capsys)
+    assert status == 2
+    assert 'the tag "main", which is not a version tag' in err

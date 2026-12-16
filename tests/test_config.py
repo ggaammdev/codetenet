@@ -115,3 +115,11 @@ def test_invalid_settings_name_the_setting(
     with pytest.raises(CodeTenetError, match="config.toml") as raised:
         load_config(tmp_path, tmp_path)
     assert message in str(raised.value)
+
+
+def test_sources_below_the_root_are_refused(tmp_path: Path) -> None:
+    write_config(tmp_path / "sub", SOURCE)
+    with pytest.raises(CodeTenetError, match="at the repository's root"):
+        load_config(tmp_path / "sub", tmp_path)
+    write_config(tmp_path / "sub", 'base_branch = "trunk"\n')
+    assert load_config(tmp_path / "sub", tmp_path).base_branch == "trunk"
