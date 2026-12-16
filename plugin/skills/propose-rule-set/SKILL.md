@@ -241,7 +241,7 @@ No code it applies to: `third-repository`.
 
 First go over each draft you wrote, against the open conflicts: when a draft names anything of a conflict's ways (step 6), take it out with the Edit tool. Then run `codetenet rules lint --rules-dir DIR/proposed`. When it names problems in your drafts, fix them with the Edit tool and run it again, until it names none in your drafts. Problems in drafts from an earlier run are not yours to fix: leave those files alone and mention them at the end. If one of your drafts still fails after three rounds, delete it with `codetenet rules reject --rule-set DIR <rule-id>`.
 
-Then run `codetenet rules try --rules-dir DIR/proposed` with `--repo <path>` for each of the team's repositories. It counts, for each regex draft and repository, the lines the draft would flag today, and lists the first places; AI drafts show `AI rule: not counted`. Read each place it lists for your regex drafts:
+Then run `codetenet rules try --rules-dir DIR/proposed` with `--repo <path>` for each of the team's repositories. It counts, for each regex draft and repository, the lines the draft would flag today, and lists the first places; AI drafts show `AI rule: not counted`. A `Warning:` line about a draft from an earlier run that doesn't load means that draft was not tried: mention it at the end, and don't fix it. Read each place it lists for your regex drafts:
 
 - A flagged line that follows the convention, or is one of the look-alikes, means the pattern is wrong: fix it, or remove it to make the draft an AI rule.
 - A flagged line that breaks the rule belongs in the draft's evidence under "Not followed in".
@@ -251,7 +251,7 @@ After changing a draft, lint and try again, so that every draft passes lint and 
 
 ## 8. With `--draft-only`, stop here
 
-Run `codetenet rules list --rules-dir DIR/proposed` and show its table, with the counts of `codetenet rules try` next to each regex draft and, for each draft, the repositories its evidence names. Then show, each under its heading:
+Run `codetenet rules list --rules-dir DIR/proposed` and show its table, with the counts of `codetenet rules try` next to each regex draft and, for each draft, the repositories its evidence names. When it fails because a draft from an earlier run doesn't load, name that file and leave it alone, and show the same table for the drafts this run wrote: ID, title, severity and kind. Then show, each under its heading:
 
 - **Conflicts**: each conflict as step 5 describes it (the job, what each repository does with one quoted line from each, and the choices), and that none of them was drafted: the developer decides them. When there is none, say that the repositories didn't disagree on any convention found.
 - **Seen in one repository only**: each convention with its repository and one or two places, not drafted. When there is none, say so.
