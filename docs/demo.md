@@ -15,7 +15,7 @@ codetenet --version
 ```
 
 ```text
-0.1.0
+0.2.0
 ```
 
 Install the Claude Code plugin:

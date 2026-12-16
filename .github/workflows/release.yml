@@ -1,7 +1,8 @@
 name: Release
 
 # Started by hand. With publish false (the default) it only builds the packages,
-# checks their contents and tries the wheel on three systems. With publish true it
+# checks their contents and tries the wheel on three systems, including a rules
+# sync from a small rules repository made in the job. With publish true it
 # then publishes to PyPI (trusted publishing, no stored token), creates the tag
 # v<version> from pyproject.toml and a GitHub release with the two packages.
 on:
@@ -112,6 +113,44 @@ jobs:
           output="$(codetenet rules lint | tr -d '\r')"
           echo "$output"
           test "$output" = "1 rules, no problems."
+      - name: codetenet rules sync from a small rules repository
+        env:
+          EXPECTED: ${{ needs.build.outputs.version }}
+        run: |
+          # A rules repository with one rule set at its root: the manifest, the rule
+          # file of the step above, and the version tag v1.0.0.
+          mkdir -p smoke-rules/rules/python
+          cd smoke-rules
+          git init -q
+          printf 'requires_codetenet = "%s"\nlocked = ["python/*"]\n' "$EXPECTED" \
+            > codetenet-ruleset.toml
+          cp ../smoke-repo/.codetenet/rules/python/no-print.md rules/python/
+          git add -A
+          git -c user.name="CodeTenet smoke test" -c user.email="smoke@example.invalid" \
+            commit -q -m "One rule"
+          git tag v1.0.0
+          # A code repository that names it as a source by folder path.
+          cd ..
+          mkdir -p smoke-code/.codetenet
+          cd smoke-code
+          git init -q
+          printf '[[sources]]\nname = "company"\ngit = "../smoke-rules"\n' \
+            > .codetenet/config.toml
+          # The shell stops on a non-zero exit code (bash -e with pipefail).
+          output="$(codetenet rules sync | tr -d '\r')"
+          echo "$output"
+          test "$output" = "company: v1.0.0, 1 rule (1 locked)"
+          test -f .codetenet/rules.lock
+          test -f .codetenet/shared/company/codetenet-ruleset.toml
+          test -f .codetenet/shared/company/rules/python/no-print.md
+          # The other commands load the shared rule from the copy and check it
+          # against the lock.
+          output="$(codetenet rules lint | tr -d '\r')"
+          echo "$output"
+          test "$output" = "1 rules in 1 layer(s), no problems."
+          output="$(codetenet rules list | tr -d '\r')"
+          echo "$output"
+          grep -qE '^python/no-print .* company \(locked\) ' <<< "$output"
 
   publish:
     name: Publish to PyPI
