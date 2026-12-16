@@ -1,0 +1,218 @@
+{
+  "repositories": [
+    "orders-py",
+    "billing-java",
+    "web-ts"
+  ],
+  "shared": [
+    {
+      "rule_id": "api/validate-input-at-boundary",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "app/api/orders.py: a pydantic body and typed parameters in every handler",
+        "billing-java": "api/InvoiceController.java: a @Valid @RequestBody DTO and typed @PathVariable parameters",
+        "web-ts": "src/routes/cart.ts: every handler parses req.params, req.query and req.body with a schema of src/schemas.ts"
+      }
+    },
+    {
+      "rule_id": "arch/db-via-repository",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "queries only in app/repositories/orders.py; app/db.py defines the tables and sessions",
+        "billing-java": "JdbcTemplate only in repository/InvoiceRepository.java",
+        "web-ts": "pool.query only in src/repositories/cartRepository.ts; src/db.ts defines the pool"
+      }
+    },
+    {
+      "rule_id": "arch/no-business-logic-in-controllers",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "app/api/orders.py: each handler calls OrdersService and maps the result",
+        "billing-java": "api/InvoiceController.java: each method calls InvoiceService and maps the result",
+        "web-ts": "src/routes/cart.ts: each handler calls CartService; the rules live in src/services/cartService.ts"
+      }
+    },
+    {
+      "rule_id": "config/no-hardcoded-urls",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "addresses in app/settings.py; clients take settings.catalog_base_url and settings.payments_base_url",
+        "billing-java": "addresses in application.yml and config/BillingProperties.java; LedgerClient takes properties.ledgerUrl()",
+        "web-ts": "addresses in src/config.ts; OrdersClient takes config.ordersUrl"
+      }
+    },
+    {
+      "rule_id": "errors/no-swallowed-errors",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "app/clients/catalog.py and payments.py raise UpstreamError from the caught error",
+        "billing-java": "client/LedgerClient.java logs the exception and throws LedgerUnavailableException",
+        "web-ts": "catch blocks throw again (src/db.ts, src/clients/ordersClient.ts) or call next(err) (src/routes/cart.ts)"
+      }
+    },
+    {
+      "rule_id": "logging/no-personal-data",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "log calls carry IDs, counts and request paths only",
+        "billing-java": "log calls carry invoice IDs and exceptions only, apart from the old violation",
+        "web-ts": "log calls carry IDs, SKUs, quantities, request paths and errors only"
+      },
+      "old_violations": [
+        {
+          "repository": "billing-java",
+          "file": "services/billing-java/src/main/java/com/shop/billing/service/InvoiceService.java",
+          "line": 52,
+          "note": "logs the customer's email address"
+        }
+      ]
+    },
+    {
+      "rule_id": "money/integer-cents",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "int fields named *_cents in app/models.py and app/schemas.py",
+        "billing-java": "long fields named *Cents; Math.round(netCents * rate) in service/InvoiceService.java",
+        "web-ts": "number fields named *Cents in src/types.ts"
+      }
+    },
+    {
+      "rule_id": "naming/boolean-prefix",
+      "repositories": [
+        "orders-py",
+        "billing-java",
+        "web-ts"
+      ],
+      "evidence": {
+        "orders-py": "is_cancellable in app/models.py",
+        "billing-java": "isOverdue in domain/Invoice.java",
+        "web-ts": "hasUnavailableLines in src/types.ts"
+      }
+    }
+  ],
+  "single": [
+    {
+      "rule_id": "java/no-system-out",
+      "repository": "billing-java",
+      "evidence": "SLF4J loggers in api/ApiExceptionHandler.java, client/LedgerClient.java and service/InvoiceService.java; no System.out"
+    },
+    {
+      "rule_id": "python/no-print",
+      "repository": "orders-py",
+      "evidence": "a logging.getLogger(__name__) logger in every module that writes output (app/clients/, app/main.py, app/services/), apart from the old violation",
+      "old_violations": [
+        {
+          "repository": "orders-py",
+          "file": "services/orders-py/app/services/orders_service.py",
+          "line": 43,
+          "note": "print() after an order is cancelled"
+        }
+      ]
+    },
+    {
+      "rule_id": "typescript/no-explicit-any",
+      "repository": "web-ts",
+      "evidence": "unknown for untyped values (src/errors.ts, src/logger.ts, src/clients/ordersClient.ts); no any"
+    }
+  ],
+  "unseen": [
+    {
+      "rule_id": "general/no-todo-without-ticket",
+      "note": "orders-py and billing-java have no TODO or FIXME comment, and the only one in web-ts names no ticket, so no line follows the rule and a survey can't find it",
+      "old_violations": [
+        {
+          "repository": "web-ts",
+          "file": "services/web-ts/src/services/cartService.ts",
+          "line": 13,
+          "note": "TODO without a ticket key"
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "time-format",
+      "name": "How times are written in data sent to other systems",
+      "repositories": {
+        "orders-py": {
+          "does": "ISO 8601 strings in UTC, such as \"2026-11-02T09:30:00+00:00\", from datetime.astimezone(UTC).isoformat()",
+          "markers": [
+            ".isoformat()"
+          ],
+          "files": [
+            "services/orders-py/app/clients/stock_holds.py",
+            "services/orders-py/app/events/order_events.py",
+            "services/orders-py/app/exports/finance_export.py"
+          ]
+        },
+        "billing-java": {
+          "does": "numbers of epoch milliseconds in UTC, such as 1793611800000, from Instant.toEpochMilli()",
+          "markers": [
+            "toEpochMilli()"
+          ],
+          "files": [
+            "services/billing-java/src/main/java/com/shop/billing/client/LedgerSettlementClient.java",
+            "services/billing-java/src/main/java/com/shop/billing/event/InvoiceEvents.java",
+            "services/billing-java/src/main/java/com/shop/billing/export/IssuedInvoicesExport.java"
+          ]
+        }
+      }
+    },
+    {
+      "id": "request-id-header",
+      "name": "Which header carries a request's ID from one service to the next",
+      "repositories": {
+        "orders-py": {
+          "does": "the X-Request-ID header, read or made in a middleware and passed on to calls and events",
+          "markers": [
+            "X-Request-ID"
+          ],
+          "files": [
+            "services/orders-py/app/clients/stock_holds.py",
+            "services/orders-py/app/events/order_events.py",
+            "services/orders-py/app/middleware/request_id.py"
+          ]
+        },
+        "web-ts": {
+          "does": "the x-correlation-id header, read or made in a middleware and passed on to calls and events",
+          "markers": [
+            "x-correlation-id"
+          ],
+          "files": [
+            "services/web-ts/src/clients/catalogClient.ts",
+            "services/web-ts/src/events/cartEvents.ts",
+            "services/web-ts/src/middleware/correlationId.ts"
+          ]
+        }
+      }
+    }
+  ]
+}

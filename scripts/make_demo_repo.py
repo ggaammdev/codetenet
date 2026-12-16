@@ -1,7 +1,7 @@
-"""Build the demo git repository from demo/base/ and demo/change/.
+"""Build the demo git repositories from demo/.
 
-Usage: uv run python scripts/make_demo_repo.py [--layered [--extra-rules]]
-           [--out FOLDER]
+Usage: uv run python scripts/make_demo_repo.py
+           [--layered [--extra-rules] | --team | --rules-from DIR] [--out FOLDER]
 
 The repository gets demo/base/ committed on `main`, then the branch
 `feature/checkout` with demo/change/ laid over it. Half of the changed files
@@ -9,8 +9,10 @@ are committed on the branch and the other half are left uncommitted, so a
 check sees committed changes, unstaged edits of tracked files and untracked
 new files at the same time. The split is the same on every run.
 
-Without --layered the folder is build/demo-repo/, with the demo's 12 rules in
-.codetenet/rules/.
+Without options the folder is build/demo-repo/, with the demo's 12 rules in
+.codetenet/rules/. With --rules-from DIR it is the same demo, except that the
+rule files in DIR replace the demo's rule files with the same paths, so each
+must be named <id>.md under a folder for its namespace, like the demo's.
 
 With --layered the folder is build/demo-repo-layered/, and the rules come from
 shared rule sets. The script first builds the rules repository demo-rules/ next
@@ -27,37 +29,39 @@ With --extra-rules the rules repository also holds demo/extra-rules/, the scale
 test's 24 extra AI rules, as the rule set extra/, and the demo repository names
 it as a fourth source, extra. The demo change follows those rules, so any
 finding on them is a false finding.
+
+With --team the folder is build/demo-team/, and team_demo.py builds it: the
+three services as three git repositories without rules, with the files of
+demo/team/, and an empty rules repository.
 """
 
 import argparse
 import json
 import shutil
-import stat
 import subprocess
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "demo"
-BUILD = ROOT / "build"
+import team_demo
+from demo_build import (
+    BUILD,
+    DEMO,
+    ROOT,
+    commit_all,
+    copy_files,
+    files_under,
+    git,
+    init_repo,
+    prepare_out,
+)
+
 DEFAULT_OUT = BUILD / "demo-repo"
 LAYERED_OUT = BUILD / "demo-repo-layered"
 BRANCH = "feature/checkout"
 BASE_MESSAGE = "Shop back end: orders, web API, billing"
 CHANGE_MESSAGE = "Add discount codes, checkout and refunds"
-SKIPPED_NAMES = {".DS_Store"}
-GIT_SETTINGS = [
-    "-c",
-    "user.name=CodeTenet Demo",
-    "-c",
-    "user.email=demo@example.invalid",
-    "-c",
-    "core.autocrlf=false",
-    "-c",
-    "commit.gpgsign=false",
-]
 
 RULES_DIR = ".codetenet/rules"
 RULES_REPO = "demo-rules"
@@ -125,37 +129,6 @@ EXTRA_SOURCE = "extra"
 """The scale test's fourth source: demo/extra-rules/ as the rule set extra/."""
 
 
-def git(repo: Path, *args: str) -> None:
-    """Run one git command in ``repo`` and fail with its output if it fails."""
-    result = subprocess.run(
-        ["git", *GIT_SETTINGS, *args],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    if result.returncode != 0:
-        raise SystemExit(f"git {' '.join(args)} failed:\n{result.stderr}")
-
-
-def files_under(root: Path) -> list[str]:
-    """Return the files under ``root`` as sorted relative POSIX paths."""
-    return sorted(
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file() and path.name not in SKIPPED_NAMES
-    )
-
-
-def copy_files(source: Path, target: Path, relative_paths: list[str]) -> None:
-    """Copy files byte for byte, creating folders as needed."""
-    for relative in relative_paths:
-        destination = target / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / relative, destination)
-
-
 def split_change(base: Path, change: Path) -> tuple[list[str], list[str]]:
     """Split the change into files to commit and files to leave uncommitted.
 
@@ -173,39 +146,6 @@ def split_change(base: Path, change: Path) -> tuple[list[str], list[str]]:
     return sorted(committed), sorted(uncommitted)
 
 
-def _make_writable_and_retry(
-    function: Callable[[str], object], path: str, _error: BaseException
-) -> None:
-    # git marks its object files read-only, which stops rmtree on Windows.
-    Path(path).chmod(stat.S_IWRITE)
-    function(path)
-
-
-def prepare_out(out: Path) -> None:
-    """Make ``out`` an empty folder. Only folders strictly inside build/ are deleted."""
-    if out.exists():
-        resolved, build_dir = out.resolve(), BUILD.resolve()
-        if resolved == build_dir or not resolved.is_relative_to(build_dir):
-            raise SystemExit(
-                f"{out} already exists and is not a folder inside {BUILD}. "
-                "Remove it yourself or choose another --out, such as build/demo-repo."
-            )
-        shutil.rmtree(out, onexc=_make_writable_and_retry)
-    out.mkdir(parents=True)
-
-
-def init_repo(out: Path) -> None:
-    """Make ``out`` an empty git repository on the branch ``main``."""
-    git(out, "init", "--quiet", "--initial-branch=main")
-    git(out, "config", "core.autocrlf", "false")
-
-
-def commit_all(out: Path, message: str) -> None:
-    """Commit every file in ``out``, ignored ones too."""
-    git(out, "add", "--all", "--force", ".")
-    git(out, "commit", "--quiet", "--no-verify", "-m", message)
-
-
 def apply_change(out: Path, committed: list[str], uncommitted: list[str]) -> None:
     """Start the feature branch: commit one half of the change, leave the other."""
     change = DEMO / "change"
@@ -216,16 +156,49 @@ def apply_change(out: Path, committed: list[str], uncommitted: list[str]) -> Non
     copy_files(change, out, uncommitted)
 
 
-def build(out: Path) -> tuple[list[str], list[str]]:
-    """Build the demo repository in ``out``; return the committed and open files."""
+def build(
+    out: Path, rules: Mapping[str, bytes] | None = None
+) -> tuple[list[str], list[str]]:
+    """Build the demo repository in ``out``; return the committed and open files.
+
+    ``rules`` maps rule files, relative to the rules folder, to the content that
+    replaces the demo's file of the same name before the base commit.
+    """
     base, change = DEMO / "base", DEMO / "change"
     committed, uncommitted = split_change(base, change)
     prepare_out(out)
     init_repo(out)
     copy_files(base, out, files_under(base))
+    for relative, content in (rules or {}).items():
+        (out / RULES_DIR / relative).write_bytes(content)
     commit_all(out, BASE_MESSAGE)
     apply_change(out, committed, uncommitted)
     return committed, uncommitted
+
+
+def replacement_rules(rules_from: Path) -> dict[str, bytes]:
+    """Read the rule files in ``rules_from`` that replace the demo's rules.
+
+    Each file must have the path of one of the demo's rule files, ``<id>.md``
+    under a folder for the ID's namespace. The files are read before anything
+    is deleted, so the folder may lie inside the demo that is rebuilt.
+    """
+    files = files_under(rules_from) if rules_from.is_dir() else []
+    if not files:
+        raise SystemExit(
+            f"--rules-from {rules_from}: no such folder, or no file in it. Pass the "
+            "folder that holds the rule files, each as <namespace>/<slug>.md."
+        )
+    demo_rules = DEMO / "base" / RULES_DIR
+    unknown = [path for path in files if not (demo_rules / path).is_file()]
+    if unknown:
+        raise SystemExit(
+            f"--rules-from {rules_from}: {', '.join(unknown)} replace(s) no rule of "
+            f"the demo. Each file must have the path of a file in "
+            f"{demo_rules.relative_to(ROOT).as_posix()}/, such as "
+            "python/no-print.md; remove the others from the folder."
+        )
+    return {path: (rules_from / path).read_bytes() for path in files}
 
 
 def rule_files(rule_ids: Iterable[str]) -> list[str]:
@@ -348,12 +321,26 @@ def build_layered(out: Path, extra_rules: bool = False) -> tuple[list[str], list
     return committed, uncommitted
 
 
-def main() -> int:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--layered",
         action="store_true",
         help="build the demo with shared rule sets, and its rules repository",
+    )
+    mode.add_argument(
+        "--team",
+        action="store_true",
+        help="build the team demo: the three services as three git repositories, "
+        "and an empty rules repository",
+    )
+    mode.add_argument(
+        "--rules-from",
+        type=Path,
+        metavar="DIR",
+        help="build the plain demo with the rule files in DIR in place of the "
+        "demo's rules that have the same IDs",
     )
     parser.add_argument(
         "--extra-rules",
@@ -363,15 +350,24 @@ def main() -> int:
     parser.add_argument(
         "--out",
         type=Path,
-        help="folder to build (default: build/demo-repo, or build/demo-repo-layered "
-        "with --layered; the rules repository goes next to it as demo-rules)",
+        help="folder to build (default: build/demo-repo, build/demo-repo-layered "
+        "with --layered, or build/demo-team with --team; with --layered the rules "
+        "repository goes next to it as demo-rules)",
     )
     args = parser.parse_args()
     if args.extra_rules and not args.layered:
         parser.error("--extra-rules needs --layered")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
     if shutil.which("git") is None:
         print("git is not installed or not on the PATH.", file=sys.stderr)
         return 2
+    if args.team:
+        team_demo.build_and_report(args.out or team_demo.TEAM_OUT)
+        return 0
     if args.layered:
         out = args.out or LAYERED_OUT
         committed, uncommitted = build_layered(out, args.extra_rules)
@@ -380,8 +376,13 @@ def main() -> int:
         print(f"Built {out} on branch {BRANCH}, its rule sets synced at {FIRST_TAG}.")
     else:
         out = args.out or DEFAULT_OUT
-        committed, uncommitted = build(out)
+        rules = replacement_rules(args.rules_from) if args.rules_from else {}
+        committed, uncommitted = build(out, rules)
         print(f"Built {out} on branch {BRANCH}.")
+        if rules:
+            print(f"Rules from {args.rules_from} ({len(rules)}):")
+            for path in rules:
+                print(f"  {path.removesuffix('.md')}")
     print(f"Committed on the branch ({len(committed)}):")
     for path in committed:
         print(f"  {path}")
