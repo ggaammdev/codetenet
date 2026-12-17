@@ -193,7 +193,7 @@ What this does and doesn't show:
 
 ### A rule set from three repositories
 
-Measured on 2026-12-17, with Claude Code 2.1.346 and the model `claude-sonnet-5-5`, with the text of `/codetenet:propose-rule-set` as it ships in 0.3.0. The team demo of the [walkthrough](skills.md#5-build-the-team-demo) is the demo's three services as three repositories of one team. Of the demo's 12 rules, the base code of all three follows 8, one service only follows 3 (no `print`, no `System.out`, no explicit `any`), and one can't be seen in it. Two practices outside the 12 rules are planted as conflicts: two of the services do the same job in two different ways, in at least 3 files each (how times are written in data sent to other systems, and which header carries a request's ID). `/codetenet:propose-rule-set --draft-only` ran three times, each in a freshly built team demo, and every draft was read against the code of the three repositories.
+Measured on 2026-12-17, with Claude Code 2.1.346 and the model `claude-sonnet-5-5`, with the text of `/codetenet:propose-rule-set` as it ships in 0.3.0, apart from its version check. The team demo of the [walkthrough](skills.md#5-build-the-team-demo) is the demo's three services as three repositories of one team. Of the demo's 12 rules, the base code of all three follows 8, one service only follows 3 (no `print`, no `System.out`, no explicit `any`), and one can't be seen in it. Two practices outside the 12 rules are planted as conflicts: two of the services do the same job in two different ways, in at least 3 files each (how times are written in data sent to other systems, and which header carries a request's ID). `/codetenet:propose-rule-set --draft-only` ran three times, each in a freshly built team demo, and every draft was read against the code of the three repositories.
 
 | Run | Drafts | Known shared rules found (of 8) | Sensible new rules | Wrong or trivial drafts | Time format: listed as a conflict, not drafted | Request-ID header: listed as a conflict, not drafted |
 |---|---|---|---|---|---|---|
@@ -217,4 +217,4 @@ Measured on 2026-12-17, with Claude Code 2.1.346 and the model `claude-sonnet-5-
 
 ## Platforms
 
-The engine runs on macOS, Linux and Windows, with Python 3.12 or later, and is tested on all three. The skills run only `codetenet` commands and Claude Code's own tools, and search code through their read-only agent, which has the search tools on every system; so far they have been tried on macOS only.
+The engine runs on macOS, Linux and Windows, with Python 3.12 or later, and is tested on all three. The skills run `codetenet` commands and Claude Code's own tools, and search code through their read-only agent, which has the search tools on every system; so far they have been tried on macOS only.
