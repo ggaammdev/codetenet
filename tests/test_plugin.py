@@ -28,7 +28,7 @@ BATCH_PROMPT = (
 # a hash only together with a decision to change that skill.
 PINNED_SKILLS = {
     "check": "d588e5a1caab1b6f60937e95e23cd4ede3b7a5cfe27385675054eb75b8f29faf",
-    "propose-rules": "3ebc15570c8d39d5221bf44b706bedcd877c461013e5bf2be0c88e18bb93dd6d",
+    "propose-rules": "f7f2d85f7e174ea7d52a7d28a843efa5f586a82c97ebc6e9b0c827858679df04",
 }
 
 
@@ -110,6 +110,12 @@ def test_propose_rules_skill_runs_only_codetenet_commands():
         ".codetenet/shared/",
     ):
         assert command in text
+    # Every search runs in the reader agent, which has Glob and Grep on every
+    # system; the main agent and general-purpose sub-agents lack them on macOS
+    # and Linux.
+    assert "`subagent_type` `codetenet:reader`" in text
+    assert "general-purpose" not in text
+    assert "every search of the code goes through the `codetenet:reader` agent" in text
 
 
 def test_check_and_propose_rules_skills_stay_word_for_word():
