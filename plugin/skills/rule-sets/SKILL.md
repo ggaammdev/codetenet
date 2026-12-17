@@ -37,7 +37,7 @@ They are what the developer wants, in their own words. Without words, show the r
 
 Run `codetenet --version`. If the command is not found, tell the developer to install it with `uv tool install codetenet` (or `pipx install codetenet`), and stop.
 
-This skill needs CodeTenet 0.3.0 or later. If the version is lower, run `codetenet rules list --help`: when its help names `--rule-set`, the engine is a development build that already has what this skill needs, so go on. Otherwise tell the developer to upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`), and stop.
+This skill needs CodeTenet 0.3.0 or later. If the version is lower, tell the developer to upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`), and stop.
 
 ## 2. Find the place, and show the rule sets
 

@@ -35,7 +35,7 @@ Arguments: `$ARGUMENTS`
 
 Run `codetenet --version`. If the command is not found, tell the developer to install it with `uv tool install codetenet` (or `pipx install codetenet`), and stop.
 
-This skill needs CodeTenet 0.3.0 or later. If the version is lower, run `codetenet rules try --help`: when it prints the command's help, the engine is a development build that already has what this skill needs, so go on. When it fails, tell the developer to upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`), and stop.
+This skill needs CodeTenet 0.3.0 or later. If the version is lower, tell the developer to upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`), and stop.
 
 ## 2. Find the place
 
