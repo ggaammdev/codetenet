@@ -1,4 +1,4 @@
-"""The example workflow of docs/shared-rules.md loads as YAML with its keys."""
+"""The docs: the example workflow loads as YAML, and the pages name the real skills."""
 
 import re
 from pathlib import Path
@@ -26,3 +26,31 @@ def test_update_rules_example_is_a_workflow_that_syncs_and_opens_a_pr() -> None:
     for step in steps:
         if "uses" in step:
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@v\d+\.\d+\.\d+", step["uses"])
+
+
+SKILLS = ROOT / "plugin" / "skills"
+SKILLS_PAGE = ROOT / "docs" / "skills.md"
+PUBLIC_DOCS = [
+    ROOT / "README.md",
+    ROOT / "CONTRIBUTING.md",
+    ROOT / "SECURITY.md",
+    *sorted((ROOT / "docs").rglob("*.md")),
+]
+
+
+def test_skills_page_and_readme_name_exactly_the_plugin_skills() -> None:
+    skills = {path.parent.name for path in SKILLS.glob("*/SKILL.md")}
+    page = SKILLS_PAGE.read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"^## `/codetenet:([a-z-]+)`$", page, re.MULTILINE)) == skills
+    for text in (page, readme):
+        assert set(re.findall(r"/codetenet:([a-z][a-z-]*)", text)) == skills
+
+
+def test_public_docs_name_no_internal_file_and_no_pre_release_label() -> None:
+    for path in PUBLIC_DOCS:
+        text = path.read_text(encoding="utf-8")
+        for name in ("PLAN.md", "CLAUDE.md", "internal/"):
+            assert name not in text, f"{path.name} names {name}"
+        label = re.search(r"\b(alpha|beta|early version)\b", text, re.IGNORECASE)
+        assert label is None, f"{path.name} says {label.group(0)}"

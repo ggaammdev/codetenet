@@ -18,7 +18,11 @@ uv tool install --editable .
 
 ## The Claude Code plugin
 
-The plugin lives in `plugin/`, and `.claude-plugin/marketplace.json` makes the repository a marketplace that lists it. Its skills run the `codetenet` command, so install the engine as an editable tool first (see above); edits to `src/` then take effect without reinstalling.
+The plugin lives in `plugin/`, and `.claude-plugin/marketplace.json` makes the repository a marketplace that lists it. It has five skills in `plugin/skills/<name>/SKILL.md` and one agent, `plugin/agents/reader.md`. [skills.md](skills.md) describes them for users. The skills run the `codetenet` command, so install the engine as an editable tool first (see above); edits to `src/` then take effect without reinstalling.
+
+The agent, started as `codetenet:reader`, reads and searches code with Read, Glob and Grep only, with no shell and no Write or Edit. Every search of code in `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:propose-rule-set` goes through it. On macOS, Linux and WSL, Claude Code leaves Glob and Grep out of a session's default tools and searches with `grep` and `find` in the shell, and a skill's `allowed-tools` doesn't bring them back; the skills run no shell command but `codetenet`, and an agent whose `tools` list Glob and Grep without Bash has them on every system. When you test a skill headless, leave `Glob` and `Grep` out of `--allowedTools`: naming either one restores both for the whole session, so the run would not see what a developer's session has.
+
+`tests/test_plugin.py` checks each skill's frontmatter and the lines that carry its limits (what it writes, that it runs no git, and so on). It also pins the SHA-256 of the check and propose-rules skills, because their measured accuracy depends on their exact text: a change to either one fails the test until its hash is updated, which should go together with measuring it again.
 
 Load the plugin from your working copy for one session, in the repository you want to check:
 
@@ -28,7 +32,7 @@ claude --plugin-dir /path/to/codetenet/plugin
 
 Then type `/codetenet:check` (add `--base REF` to compare with another branch). The skill shows the verified report, with a suggested fix for each finding, and changes no code; you can then ask Claude to fix findings by number. After editing a skill, run `/reload-plugins` in the session.
 
-Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. Sub-agents read the survey's sample, one part file each. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line. [writing-rules.md](writing-rules.md) explains the proposals for users.
+Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. `codetenet:reader` agents read the survey's sample, one part file each, and search the repository to confirm the candidates. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line. [writing-rules.md](writing-rules.md) explains the proposals for users.
 
 Validate the plugin and the marketplace from the project root:
 
@@ -73,6 +77,36 @@ uv run python scripts/eval_check.py --mode codetenet --layered --extra-rules --r
 ```
 
 `eval_check.py` runs `claude -p` with your Claude subscription, so each run costs usage. It builds the layered demo fresh for every run, and `score.py` counts every finding on an extra rule as wrong and lists it. A code repository names the 2,000 rules as a source with `git = "../scale-rules"` when it sits next to `build/scale-rules/`. [how-it-works.md](how-it-works.md#many-rules-and-layers) has the measured numbers.
+
+## The rule skills
+
+`/codetenet:add-rule`, `/codetenet:propose-rule-set` and `/codetenet:rule-sets` write rule drafts, config entries and manifests; [skills.md](skills.md) describes them, with a walkthrough. They use these engine commands:
+
+```sh
+codetenet survey --repo PATH --repo PATH [--repo PATH]... [--rule-set DIR] [--json]   # survey 2 to 5 local repositories into one run folder
+codetenet rules try --rules-dir DIR [--repo PATH]... [--json]                          # count the lines the regex rules in DIR flag in whole repositories
+codetenet rules accept --rule-set DIR <rule-id>... | --all                              # in a rules repository: move drafts from DIR/proposed/ to DIR/rules/
+codetenet rules reject --rule-set DIR <rule-id>... | --all                              # delete drafts from DIR/proposed/
+codetenet rules list --rule-set DIR [--rule-set DIR]... [--json]                        # the rules of rule sets, with the locked ones marked
+```
+
+`survey --repo` (`proposing/team.py` and `proposing/team_survey.py`) writes its run folder under the current folder's git root, the rules repository, and nothing inside the surveyed repositories. `rules try` (`checking/try_rules.py`) reuses the regex check on whole files; its counts are not findings and never enter a report, and it exits 0. None of these commands fetches anything. A rule set's `proposed/` folder is not part of the rule set: `rules sync` doesn't copy it and `rules lint --rule-set` doesn't read it.
+
+To try the skills that read other repositories from your working copy, start Claude Code in the rules repository with the plugin and, if you want to look at the repositories yourself in the session, `--add-dir` for each:
+
+```sh
+claude --plugin-dir /path/to/codetenet/plugin --add-dir ../orders-py --add-dir ../billing-java --add-dir ../web-ts
+```
+
+The team demo has three such repositories, of one team:
+
+```sh
+uv run python scripts/make_demo_repo.py --team   # builds build/demo-team/: orders-py/, billing-java/, web-ts/ and an empty rules/
+```
+
+Each service repository holds its service of `demo/base/` under the same path as in the demo, without rules, plus its files of `demo/team/<repository>/`. Those add two planted conflicts: practices outside the demo's 12 rules that two of the services follow in two different ways, in at least 3 files each (how times are written in data sent to other systems, and which header carries a request's ID). `demo/team-expected.json` is the answer key: the known rules the base code of at least two services follows (`shared`), those one service follows (`single`), the one the base code doesn't show (`unseen`), and the conflicts with each side's files and the markers that show a side. `tests/test_team_demo.py` checks the build and the key.
+
+`scripts/make_demo_repo.py --rules-from DIR` builds the plain demo with the rule files in DIR in place of the demo's rules with the same paths, for example to check the demo with rules that `/codetenet:add-rule` wrote. `scripts/eval_check.py --mode codetenet --rules-from DIR` does the same for each headless run it scores.
 
 ## Checks
 

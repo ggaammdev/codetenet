@@ -19,7 +19,7 @@ The path under `.codetenet/rules/`, without `.md`, is the rule's ID. CodeTenet f
 
 Rules shared by many repositories live in rule sets of a rules repository, and `codetenet rules sync` copies them into `.codetenet/shared/`. Their files have the same format. [The settings for shared rule sets](#shared-rule-sets-config-manifest-and-lock) are at the end of this page, and [shared-rules.md](shared-rules.md) explains how to use them.
 
-Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. The `/codetenet:propose-rules` skill in Claude Code drafts them from the repository's own code, each with an `## Evidence` section that lists files that follow the rule. `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
+Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. In Claude Code, the `/codetenet:propose-rules` skill drafts them from the repository's own code, and `/codetenet:add-rule` writes one from your description, each with an `## Evidence` section that lists files that follow the rule ([skills.md](skills.md)). `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
 
 ## The file
 
@@ -197,7 +197,7 @@ Run `codetenet rules lint` to check every rule file at once.
 
 ### The config file
 
-`.codetenet/config.toml` at the root of the code repository is optional. All its settings:
+`.codetenet/config.toml` at the root of the code repository is optional. In Claude Code, `/codetenet:rule-sets` writes its `[[sources]]` and `[[exceptions]]` entries for you, in this form; writing them by hand works the same way. All its settings:
 
 ```toml
 base_branch = "main"          # the base when --base is not given
@@ -255,7 +255,9 @@ locked = ["logging/no-personal-data", "money/*"]
 | `requires_codetenet` | no | The lowest CodeTenet version that can read the rule set, as three numbers. An older engine stops and says to upgrade. |
 | `locked` | no | Rule IDs, or `<namespace>/*` for every rule of a namespace, that no exception can switch off or lower. Each entry must match at least one rule of the set. |
 
-Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries.
+Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries. In Claude Code, `/codetenet:rule-sets` sets `locked` and `requires_codetenet` for you, and `/codetenet:propose-rule-set` creates a missing manifest with `requires_codetenet = "0.2.0"`.
+
+Drafts of a rule set's rules wait in `<rule set>/proposed/`, laid out like `rules/`. That folder is not part of the rule set: `codetenet rules sync` doesn't copy it, and `codetenet rules lint --rule-set` doesn't read it. `codetenet rules accept --rule-set DIR <rule-id>...` lints drafts and moves them to `DIR/rules/`, and `codetenet rules reject --rule-set DIR <rule-id>...` deletes them.
 
 Version tags of the rules repository have the form `v<major>.<minor>.<patch>` or `<major>.<minor>.<patch>`, digits only. Other tags are ignored. The newest tag is the one with the highest numbers; with equal numbers, the one that starts with `v`. A tag covers every rule set in the repository.
 

@@ -78,6 +78,26 @@ The comment names the rule ID and a reason; a comment without a reason is ignore
 
 If you find yourself writing the same allow comment often, the rule is too wide: narrow its statement or its scope instead.
 
+## Describing a rule to `/codetenet:add-rule`
+
+You don't have to write the file yourself. In Claude Code, in your repository, describe the rule in a sentence or two:
+
+```text
+/codetenet:add-rule "Never log a customer's email address, name or phone number; log the customer ID instead."
+```
+
+The skill checks that no existing rule already covers your description, has a read-only agent search your code for places that follow the rule, places that break it and correct code that only looks like a violation, and writes a draft in the format above, with Do and Don't examples from your code. It lints the draft, counts where a regex draft would flag code today, and asks you to accept, change or reject it. [skills.md](skills.md#codetenetadd-rule) describes each step. Everything on this page applies to the draft, and these help the skill write a good one:
+
+- **Say what breaks the rule.** Name the code form: a call, a type, a value, a comment form, or code in a place where it must not be. "Never declare a Java local variable with `var`" can be checked; "write clear Java" can't. When your description doesn't say what breaks the rule, the skill asks you one question instead of guessing.
+- **Name every breaking form you mean, also those your code doesn't have yet.** The skill learns from your code. Where the code already follows the rule everywhere, it has no breaking code to learn from, and it writes the narrowest rule your words allow. In our [measurement](how-it-works.md#rules-written-from-a-description), "Money is an integer number of cents" became a regex rule for `float` declarations only, and missed conversions such as `amount_cents / 100`. "Money is an integer number of cents: never declare it as a float, and never convert cents to a fractional amount, such as `amount_cents / 100`, except to format it for display" names both.
+- **Name the look-alikes you know,** such as "rates and percentages may be fractional". The skill searches for look-alikes too, but you know the corners of your code.
+- **Say `must` or `should` when it matters.** Otherwise the skill makes a rule `must` when breaking it causes a defect or a risk, and `should` when it keeps the code consistent.
+- **Give a code example when you have one.** It goes into the Don't or the Do section as you wrote it.
+- **Choose the ID** with `--id NAMESPACE/SLUG` when you want a particular one.
+- **Read the draft before you accept it:** whether its statement names the breaking forms you meant and the look-alikes, whether its scope fits, and whether it is a regex or an AI rule for the right reason. Ask the skill to change it, or edit the file.
+
+When an existing rule already asks the same thing, the skill names it and writes nothing. For a rule set in a rules repository, add `--rule-set DIR` and a `--repo PATH` for each local clone of a repository that will use it: the skill then takes the examples from their code, with names that fit every repository, and tries the draft on each.
+
 ## Letting Claude propose rules
 
 You don't have to start from an empty folder. In Claude Code, in your repository, run:
@@ -86,7 +106,7 @@ You don't have to start from an empty folder. In Claude Code, in your repository
 /codetenet:propose-rules
 ```
 
-The skill runs `codetenet survey`, which summarizes the repository (languages, folders, lint settings, guideline documents, existing rules) and writes a sample of its code into part files. Sub-agents read the sample, one part each, and report the conventions the code follows. The skill confirms each candidate by searching the whole repository, and then:
+The skill runs `codetenet survey`, which summarizes the repository (languages, folders, lint settings, guideline documents, existing rules) and writes a sample of its code into part files. Read-only agents read the sample, one part each, and report the conventions the code follows. The skill confirms each candidate by having agents search the whole repository, reads what they found, and then:
 
 - **drafts up to 10 rules** into `.codetenet/proposed/`, in the rule format, with Do and Don't examples taken from your own code where possible. Each draft ends with an `## Evidence` section: at least 3 files that follow the rule, and any that don't. Checks ignore that section and don't use `.codetenet/proposed/` at all;
 - **lists linter rules to switch on** instead of drafting a rule, when ruff, ESLint or Checkstyle ships a rule made for exactly that convention (for example ruff's `T201` for `print` calls). CodeTenet doesn't change lint settings;
@@ -109,7 +129,7 @@ codetenet rules reject naming/boolean-prefix            # delete a draft
 
 ## Rules for many repositories
 
-A rule in a [shared rule set](shared-rules.md) is checked in every repository that uses the set, on code its author has never seen. Everything above matters more there, and a few things are new:
+A rule in a [shared rule set](shared-rules.md) is checked in every repository that uses the set, on code its author has never seen. Everything above matters more there, and a few things are new. `/codetenet:propose-rule-set` drafts a rule set from what 2 to 5 of a team's repositories agree on, and `/codetenet:add-rule --rule-set DIR --repo PATH` adds one rule to it ([skills.md](skills.md)); both write examples with names that fit every repository, because the report shows a rule's Do example as the suggested fix in each of them.
 
 - **Name more look-alikes.** Each repository brings its own frameworks, generated code and machinery modules. Before you tag a release, run the rule set on a few repositories of different teams and read every finding.
 - **Scope every AI rule** with `languages`, and with `paths` where a rule is about one kind of file, such as controllers or repositories. A rule that doesn't apply to a file never goes into its batch, so many rules that don't apply cost no Claude time. Many rules that do apply to the same file split it over more batches of up to 12 rules each, and in our [scale test](how-it-works.md#many-rules-and-layers) a small naming rule was sometimes missed once its batch was full. Fewer rules per file keep the check sharp.
@@ -121,11 +141,14 @@ A rule in a [shared rule set](shared-rules.md) is checked in every repository th
 ## Checking your rules
 
 ```sh
-codetenet rules lint                      # every rule file is valid and every pattern fits its examples
-codetenet rules list                      # ID, title, severity, kind (regex or AI) and scope of each rule
-codetenet check --explain                 # which rules apply to each changed file
-codetenet check --paths src/billing       # the regex rules on whole files
-codetenet rules lint --rule-set company   # in a rules repository: a rule set, with its manifest
+codetenet rules lint                                 # every rule file is valid and every pattern fits its examples
+codetenet rules list                                 # ID, title, severity, kind (regex or AI) and scope of each rule
+codetenet check --explain                            # which rules apply to each changed file
+codetenet check --paths src/billing                  # the regex rules on whole files
+codetenet rules try --rules-dir .codetenet/proposed  # count the lines each regex draft flags in the whole repository
+codetenet rules lint --rule-set company              # in a rules repository: a rule set, with its manifest
 ```
+
+`codetenet rules try` counts and lists the places but reports no findings; add `--repo PATH` for each local repository to try a rule set's drafts on other repositories.
 
 To try an AI rule, make a small change that breaks it and one that only looks like it does, and run `/codetenet:check`. The [demo](demo.md) has twelve rules written this way, with a change that breaks each of them and traps that only look like violations.

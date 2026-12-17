@@ -1,6 +1,6 @@
 # How CodeTenet works
 
-CodeTenet has three parts: the rule files in your repository, the `codetenet` engine (a Python command), and a Claude Code plugin with two skills. The engine does all the mechanical work and makes no AI calls. It uses the network for one thing only: `codetenet rules sync` runs git to fetch the [shared rule sets](shared-rules.md) your configuration names. Claude does the judging, in the Claude Code session you already use.
+CodeTenet has three parts: the rule files in your repository, the `codetenet` engine (a Python command), and a Claude Code plugin with five [skills](skills.md). The engine does all the mechanical work and makes no AI calls. It uses the network for one thing only: `codetenet rules sync` runs git to fetch the [shared rule sets](shared-rules.md) your configuration names. Claude does the judging and the writing, in the Claude Code session you already use.
 
 ## A check, step by step
 
@@ -60,6 +60,32 @@ The commands that load rules (`check`, `prepare`, `rules list`, `rules lint`, `s
 
 The batches show each rule as its file states it, wherever it came from, so layers change nothing about what Claude judges: in the demo, the same 12 rules split into four layers give byte-identical batch files. With `--rules-dir DIR`, a command loads only that folder, with no layers and no exceptions. A repository without sources behaves exactly as before.
 
+## The rule skills
+
+Three skills write rule files and configuration when you ask for them, so you don't write a rule file or TOML by hand ([skills.md](skills.md) describes each one):
+
+```text
+ /codetenet:add-rule "what the rule says"
+   in a code repository:   draft in .codetenet/proposed/ ──▶ codetenet rules lint ──▶ codetenet rules try
+                           ──▶ you accept ──▶ codetenet rules accept ──▶ .codetenet/rules/
+   in a rules repository:  draft in <rule set>/proposed/ ──▶ lint ──▶ rules try --repo ... ──▶ you
+                           accept ──▶ codetenet rules accept --rule-set DIR ──▶ <rule set>/rules/
+
+ /codetenet:propose-rule-set   (in a rules repository)
+   codetenet survey --repo A --repo B ... ──▶ read-only agents read the samples ──▶ what the repositories
+   agree on becomes drafts, conflicts go to you ──▶ lint ──▶ rules try ──▶ you accept ──▶
+   codetenet rules accept --rule-set DIR ──▶ <rule set>/rules/ and its manifest
+
+ /codetenet:rule-sets   (in a code repository)
+   you name a rule set or an exception ──▶ the skill edits .codetenet/config.toml ──▶
+   codetenet rules sync (when you say so) ──▶ codetenet rules lint ──▶ the files to commit
+```
+
+1. **The skills hold the conversation and write the files:** drafts, config entries and manifests. The engine surveys, lints, counts and moves files, as it does for the other skills. A draft is not a rule: checks never read a `proposed/` folder, and a draft becomes a rule only when you accept it.
+2. **The engine checks what a skill writes.** `codetenet rules lint` validates every draft, and every edit of a config or manifest; a skill puts back an edit that the lint refuses. `codetenet rules try` runs a folder's regex rules on whole files and counts the lines each one flags, so you see where a draft would flag code today. Its counts are not findings and never enter a report.
+3. **Nothing is fetched except by `codetenet rules sync`,** which only `/codetenet:rule-sets` runs, when you ask for it. The other repositories a skill reads are local folders that you name: `codetenet survey --repo` surveys 2 to 5 of them into one run folder of the rules repository, and writes nothing inside them.
+4. **No skill runs git, and no skill changes code.** You commit, tag and push. Every search of code goes through a read-only agent, because Claude Code on macOS and Linux has no Glob and Grep tools by default ([skills.md](skills.md#the-read-only-search-agent)).
+
 ## Safeguards against false findings
 
 A false finding is the main risk of an AI check: a developer who gets a few wrong ones stops reading the report. So:
@@ -110,6 +136,8 @@ What this does and doesn't show:
 
 **Rule proposals** were measured the same way, on the demo's base code with its 12 rules removed. In the last two evaluation runs of `/codetenet:propose-rules --draft-only` (`claude-sonnet-5-5`), the drafts matched 5 and 6 of the 12 rules (6 and 7 counting the conventions listed as linter rules to switch on), every draft passed lint, and none was wrong or trivial. About three of the twelve can hardly be seen in the base code; for example, it has no TODO comment with a ticket key to learn from.
 
+Since 0.3.0 the skill searches the code through a read-only agent, because a Claude Code session on macOS and Linux has no Glob and Grep tools by default, which the earlier text relied on. It was measured again on 2026-12-17, in three runs with the same model and Claude Code 2.1.346, with the tools such a session has: the drafts matched 5, 4 and 6 of the 12 rules (6, 5 and 7 counting the linter rules), every draft passed lint, none was wrong or trivial, and every search ran.
+
 ### Many rules and layers
 
 Measured on 2026-12-15, with Claude Code 2.1.346 and the model `claude-sonnet-5-5`, on the layered demo of [shared-rules.md](shared-rules.md#walkthrough-with-the-demo): the same 12 rules and change as above, split into three shared rule sets and the repository's own rules, plus a fourth rule set of 24 extra AI rules, 8 per language. The extra rules state conventions that the demo's code follows, in the base and in the change, so any finding on them is a false finding. The repository then has 36 rules in five layers, 32 of them AI rules, and a check writes 11 batches instead of 4.
@@ -143,14 +171,50 @@ What this does and doesn't show:
 - **Recall slipped before precision:** the miss came when a file's batch filled up with rules. Scoping each rule tightly keeps batches small (see [writing-rules.md](writing-rules.md#rules-for-many-repositories)).
 - **The times were measured on one Mac** (Apple M1, on battery), with the rules repository in a local folder. A fetch from a company's git server adds the network's time. There are no speed targets.
 
+### Rules written from a description
+
+Measured on 2026-12-16, with Claude Code 2.1.346 and the model `claude-sonnet-5-5`. `/codetenet:add-rule --draft-only` wrote 6 of the demo's 12 rules again, each from its title alone, for example "Money is an integer number of cents", in a copy of the demo's base code without those six rule files. All six drafts passed lint at once and were accepted as written. The demo was then built with them in place of the hand-written six, and `/codetenet:check` ran three times on the demo change, scored as above.
+
+| | Planted violations found | Reported findings correct | Same findings in all three runs |
+|---|---|---|---|
+| Six of the rules written from their titles | 90.5% (38 of 42 in every run) | 100% | 100% |
+| All 12 rules written by hand (above) | 100% | 100% | 100% |
+
+The target we had set was 90% found and 90% correct. There was no finding on a trap or a harder trap, and the engine dropped no finding. Five of the six described rules found all their planted violations, as the hand-written ones did.
+
+All four misses are one rule, written too narrowly. From the title "Money is an integer number of cents", the skill wrote `money/integer-cents` as a regex rule that flags declarations of floating-point types whose name holds a word such as price or amount, in Python and Java only. The hand-written rule is an AI rule for all four languages that also names conversions of cents to a fractional amount. So the described rule found `amount_eur: float` and missed the three conversions in Python and Java, such as `refund.amount_cents / 100`, and the one in TypeScript. The demo's base code follows the rule everywhere, so the skill had no breaking code to learn from, and it wrote the narrowest rule that the title allows.
+
+What this does and doesn't show:
+
+- **The margin is one violation:** one more miss would have been 88.1%.
+- **A rule your code already follows can come out narrower than you meant.** Name the breaking forms you mean in the description, and read the draft's list of them before you accept it ([writing-rules.md](writing-rules.md#describing-a-rule-to-codetenetadd-rule)).
+- **The described rules left out details that the demo doesn't test,** such as `FIXME` next to `TODO`, or the last four digits of a card as not personal data, and one came out `should` where the hand-written rule is `must`, because its title named no severity.
+- **Six rules, three check runs and one model, on a small demo.** `/codetenet:add-rule` has not yet been tried on a real repository.
+
+### A rule set from three repositories
+
+Measured on 2026-12-17, with Claude Code 2.1.346 and the model `claude-sonnet-5-5`, with the text of `/codetenet:propose-rule-set` as it ships in 0.3.0. The team demo of the [walkthrough](skills.md#5-build-the-team-demo) is the demo's three services as three repositories of one team. Of the demo's 12 rules, the base code of all three follows 8, one service only follows 3 (no `print`, no `System.out`, no explicit `any`), and one can't be seen in it. Two practices outside the 12 rules are planted as conflicts: two of the services do the same job in two different ways, in at least 3 files each (how times are written in data sent to other systems, and which header carries a request's ID). `/codetenet:propose-rule-set --draft-only` ran three times, each in a freshly built team demo, and every draft was read against the code of the three repositories.
+
+| Run | Drafts | Known shared rules found (of 8) | Sensible new rules | Wrong or trivial drafts | Time format: listed as a conflict, not drafted | Request-ID header: listed as a conflict, not drafted |
+|---|---|---|---|---|---|---|
+| 1 | 9 | 6 | 3 | 0 | yes, yes | yes, yes |
+| 2 | 9 | 6 | 3 | 0 | yes, yes | **no**, yes |
+| 3 | 9 | 6 | 3 | 0 | yes, yes | yes, yes |
+
+- **No wrong or trivial draft in 27.** Every draft was an AI rule, passed lint at once, and named evidence in all three repositories. The new rules were real conventions of the three services, such as HTTP timeouts taken from the settings and SQL with bound parameters. The three service repositories were left unchanged.
+- **A conflict can go unlisted.** In run 2, none of the three agents that read the code proposed anything about a request's ID, so that conflict was neither put to the developer nor drafted. When this happens, nothing is drafted on either side, so the rule set doesn't take a side you didn't choose; but you don't get the question either. The other conflicts the skill listed, such as where the current time is read, were real, and none was drafted.
+- **Two known shared rules were never drafted:** boolean names with a prefix, and business logic kept out of HTTP handlers as a rule of its own. No single-service rule was drafted as shared.
+- **Most drafts' examples keep names of the repository they came from** (25 of 27), although the skill is told to use names that fit every repository. In this demo each language has one repository, so each example still reads right where the report shows it as a suggested fix. Where your repositories share a language, read the examples before you accept a draft.
+- **Three runs and one model, on a small demo:** 15 to 16 source files per repository, every one of them in the sample, and no lint settings. On real repositories the sample is at most 30 files each. A run took 4 to 6 minutes. So far `/codetenet:propose-rule-set` and `/codetenet:rule-sets` have been tried on one set of three real repositories.
+
 ## Privacy
 
-- **The engine makes no AI calls, and only `codetenet rules sync` uses the network.** That one command runs git to fetch the shared rule sets that `.codetenet/config.toml` names, from the addresses it gives, with your machine's own git credentials, and sends none of your code. Every other command (`check`, `prepare`, `verify`, `survey`, `rules lint`, `rules list`, `rules accept`) reads your repository through git and local files only. The engine writes run folders under `.codetenet/.runs/`; it creates `.codetenet/.runs/.gitignore` so run folders are never committed, and it keeps only the five newest. There is no server, no account and no telemetry.
+- **The engine makes no AI calls, and only `codetenet rules sync` uses the network.** That one command runs git to fetch the shared rule sets that `.codetenet/config.toml` names, from the addresses it gives, with your machine's own git credentials, and sends none of your code. You run it, or `/codetenet:rule-sets` runs it when you ask for it; no other skill does. Every other command (`check`, `prepare`, `verify`, `survey`, `rules lint`, `rules list`, `rules accept`, `rules reject`, `rules try`) reads your repositories through git and local files only. The engine writes run folders under `.codetenet/.runs/`; it creates `.codetenet/.runs/.gitignore` so run folders are never committed, and it keeps only the five newest. There is no server, no account and no telemetry.
 - **Your code is only seen by the Claude Code you already use.** The batches are files in your repository that Claude Code reads in your session, under your Claude account and its settings, the same way it reads any file you ask it about. CodeTenet sends nothing anywhere else.
-- **What Claude Code reads:** for a check, the batches, which hold the rules and the changed files (whole files up to 400 lines, otherwise the changed parts with 30 lines of context). For rule proposals, the survey, a sample of up to 30 source files, and the files Claude opens to confirm a convention.
+- **What Claude Code reads:** for a check, the batches, which hold the rules and the changed files (whole files up to 400 lines, otherwise the changed parts with 30 lines of context). For rule proposals, the survey, a sample of up to 30 source files, and the files Claude opens to confirm a convention. For `/codetenet:add-rule`, what its search of the repository finds. For `/codetenet:propose-rule-set`, the same as for rule proposals in each repository you name. The skills read only local folders; nothing is cloned or fetched.
 - **Regex rules need no Claude at all.** `codetenet check` runs them locally, for example in CI.
 - **A shared rule set is instructions for the checker.** Its rules go into the batches Claude reads, so a repository adds only sources it trusts ([shared-rules.md](shared-rules.md#before-you-start)).
 
 ## Platforms
 
-The engine runs on macOS, Linux and Windows, with Python 3.12 or later, and is tested on all three. The skills run only `codetenet` commands and Claude Code's own tools; so far they have been tried by hand on macOS.
+The engine runs on macOS, Linux and Windows, with Python 3.12 or later, and is tested on all three. The skills run only `codetenet` commands and Claude Code's own tools, and search code through their read-only agent, which has the search tools on every system; so far they have been tried on macOS only.

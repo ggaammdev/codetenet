@@ -299,6 +299,6 @@ uv run python scripts/score.py build/demo-repo/.codetenet/.runs/<run-id>/report.
 - Ask Claude to fix a finding, then run `/codetenet:check` again.
 - Add a `codetenet: allow <rule-id> <reason>` comment above one of the regex findings of step 4 and run `codetenet check` again; the finding moves to the allowed exceptions. For an AI finding, run `/codetenet:check` again instead.
 - Edit a rule in `.codetenet/rules/`, or write a new one: see [writing rules](writing-rules.md).
-- In your own repository, run `/codetenet:propose-rules` to have rules drafted from your code.
+- In your own repository, run `/codetenet:propose-rules` to have rules drafted from your code, or describe one rule to `/codetenet:add-rule`. [Skills](skills.md) has a walkthrough with this demo and a team of three repositories.
 - To see the same rules shared by many repositories, with versions, locked rules and recorded exceptions, follow the [walkthrough of shared rule sets](shared-rules.md#walkthrough-with-the-demo).
 - To start over, run `make_demo_repo.py` again.

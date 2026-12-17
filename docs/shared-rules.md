@@ -4,6 +4,8 @@ A company's coding rules don't all belong to one repository, and not every rule 
 
 To see it work first, jump to the [walkthrough with the demo](#walkthrough-with-the-demo).
 
+In Claude Code, two skills do the setup for you: `/codetenet:propose-rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the entries of `.codetenet/config.toml` and a rule set's manifest, and runs the sync when you ask for it. Each section below says first how to do it with them, then how to do it by hand, which works the same way. [skills.md](skills.md) describes the skills, with a [walkthrough](skills.md#walkthrough) that drafts a rule set and uses it.
+
 ## Words
 
 - A **rule set** is a folder with a manifest, `codetenet-ruleset.toml`, and a `rules/` folder of ordinary rule files (see [rule-format.md](rule-format.md)).
@@ -29,7 +31,7 @@ A rule set applies only to the code repositories that name it in their own `.cod
 
 - A repository without `[[sources]]` uses only its own rules in `.codetenet/rules/`.
 - The repositories in a company's GitHub organization can use different rule sets, or none.
-- A repository stops using a rule set by removing its `[[sources]]` entry, and any `[[exceptions]]` for its rules, and running `codetenet rules sync`, which removes the copy and its lock entry.
+- A repository stops using a rule set by removing its `[[sources]]` entry, and any `[[exceptions]]` for its rules, and running `codetenet rules sync`, which removes the copy and its lock entry. `/codetenet:rule-sets stop using the billing-team rule set` does all of that, and shows you the removed entries and the tag, so you can use the rule set again the same way.
 - [Locked rules](#locked-rules) and [recorded exceptions](#recorded-exceptions) apply only while a repository uses the rule set.
 
 Whether a repository has to use a rule set is decided by the company, outside CodeTenet: for example, by the code owners who review changes to `.codetenet/config.toml`.
@@ -60,12 +62,21 @@ The payments division's mobile app names `divisions/payments` and `teams/mobile`
 ## Before you start
 
 - **Everyone working in a repository with sources needs CodeTenet 0.2.0 or later**, and so does its CI. CodeTenet 0.1.0 doesn't know the new settings: its `codetenet check` and `codetenet prepare` stop with an `unknown setting(s)` error, and its `rules list` and `rules lint` quietly see only the repository's own rules. Check with `codetenet --version`, and upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`).
+- **The skills that write rule sets and config need CodeTenet 0.3.0 or later:** `/codetenet:add-rule`, `/codetenet:propose-rule-set` and `/codetenet:rule-sets`, for the developer who runs them. The rule sets and the config they write need only 0.2.0.
 - **Only `codetenet rules sync` needs access to the rules repository.** It runs git with the machine's own git credentials, so it reaches whatever your git can reach, such as the company's internal git server. Every other command reads the committed copies only, so developers, CI and agents can check a change without access to the rules repository.
 - **A rule set is instructions for the checker.** Claude reads every rule's text when it judges a batch, so a rule set from someone you don't trust could steer the check: hide findings, or ask for things that have nothing to do with checking. Add only sources you trust, control who can push tags to the rules repository, and review each rule update in its pull request like code.
 
 ## Set up a rules repository
 
-A rules repository holds one rule set per folder. A rule set can also sit at the repository's root.
+**With Claude Code.** In a clone of the rules repository, `/codetenet:propose-rule-set` drafts a rule set from what 2 to 5 local clones of a team's repositories agree on:
+
+```text
+/codetenet:propose-rule-set --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
+```
+
+It puts every conflict between the repositories to you, drafts up to 10 rules into `teams/billing/proposed/` with evidence from each repository, creates the manifest when it is missing, and lets you accept, edit or reject each draft. `/codetenet:add-rule "<what the rule says>" --rule-set teams/billing --repo ../invoices-api` adds one rule from your description. A rule set's `proposed/` folder is not part of it: `codetenet rules sync` doesn't copy it, and `codetenet rules lint --rule-set` doesn't read it. `codetenet rules accept --rule-set teams/billing <rule-id>` lints a draft and moves it to `teams/billing/rules/`; the skills run it when you accept a draft. To lock rules or set the CodeTenet version in a manifest, ask `/codetenet:rule-sets`, for example `/codetenet:rule-sets lock money/* in the rule set company`. The skills run no git: you commit, tag and push, as below.
+
+**By hand.** A rules repository holds one rule set per folder. A rule set can also sit at the repository's root.
 
 ```text
 company/
@@ -116,7 +127,15 @@ Before you tag a release, try the rule sets on a few code repositories: a rule t
 
 ## Add a source to a code repository
 
-Name the rule sets in `.codetenet/config.toml` at the root of the code repository, one `[[sources]]` entry each, in the order of the layers. `[[sources]]` and `[[exceptions]]` are refused in a config file below the root, because the lock and the copies live at the root; use `paths` to limit a rule set to part of the repository.
+**With Claude Code.** In the code repository, tell `/codetenet:rule-sets` which rule set to use:
+
+```text
+/codetenet:rule-sets use the rule set teams/billing from https://git.example.com/acme/coding-rules.git as billing-team, for services/billing only, and run the sync
+```
+
+It asks for anything missing (a name, the git address, the folder, and paths if the rule set applies to part of the repository), writes a `[[sources]]` entry like the second one below at the end of the config, shows you the exact entry, runs `codetenet rules sync` when you say so, runs the lint, and names the files to commit. It never guesses an address or a folder, and changes nothing else in the file.
+
+**By hand.** Name the rule sets in `.codetenet/config.toml` at the root of the code repository, one `[[sources]]` entry each, in the order of the layers. `[[sources]]` and `[[exceptions]]` are refused in a config file below the root, because the lock and the copies live at the root; use `paths` to limit a rule set to part of the repository.
 
 ```toml
 [[sources]]
@@ -157,7 +176,9 @@ In Claude Code, `/codetenet:check` checks a change against every layer, and `/co
 
 ## Update and pin
 
-`codetenet rules sync` without options changes no version. A source keeps the tag in the lock, and is fetched again only when its copy is missing or doesn't match the lock. A new source, or one whose `git` or `folder` changed, takes its newest tag. A source that the config no longer names loses its folder and its lock entry. When everything already agrees, git is not run at all.
+**With Claude Code.** `/codetenet:rule-sets update every rule set` or `/codetenet:rule-sets pin billing-team to v1.1.0` runs the commands below, shows their output and the lint's, and names the files to commit.
+
+**By hand.** `codetenet rules sync` without options changes no version. A source keeps the tag in the lock, and is fetched again only when its copy is missing or doesn't match the lock. A new source, or one whose `git` or `folder` changed, takes its newest tag. A source that the config no longer names loses its folder and its lock entry. When everything already agrees, git is not run at all.
 
 - **`codetenet rules sync --update`** moves every source to its newest tag; `--update company` moves only the sources named.
 - **`codetenet rules sync --pin billing-team=v1.1.0`** moves one source to the tag given, newer or older. Repeat `--pin` for more sources. The pin holds: a later `rules sync` keeps that tag until `--update` moves the source again.
@@ -171,13 +192,25 @@ An update arrives as an ordinary change to commit: the lock and the copies. Its 
 
 ## Locked rules
 
-A rule set's manifest can lock rules with `locked`. No code repository can switch a locked rule off or lower it: an exception for it is an error. Locked rules are marked `(locked)` in `codetenet rules list`.
+**With Claude Code.** In a clone of the rules repository, `/codetenet:rule-sets lock logging/no-personal-data and money/* in the rule set company` edits the manifest's `locked` list and lints the rule set before and after. Unlocking works the same way. Code repositories get the change with the next tag they sync.
+
+**By hand.** A rule set's manifest can lock rules with `locked`. No code repository can switch a locked rule off or lower it: an exception for it is an error. Locked rules are marked `(locked)` in `codetenet rules list`.
 
 A `codetenet: allow <rule-id> <reason>` comment still works on a locked rule, line by line, and the report lists it with its reason. So a wrong finding never blocks a developer, and every allowed line stays visible in review.
 
 ## Recorded exceptions
 
-A code repository can't edit a shared rule or replace it. When a shared rule doesn't fit, record an exception in `.codetenet/config.toml`:
+A code repository can't edit a shared rule or replace it. When a shared rule doesn't fit, record an exception in `.codetenet/config.toml`.
+
+**With Claude Code.** Name the rule and give your reason:
+
+```text
+/codetenet:rule-sets switch off naming/boolean-prefix in src/generated, because generated client code keeps the upstream names
+```
+
+The skill writes the entry below with your reason as you said it, lints the config, and shows the exception as `codetenet rules list` lists it. Without a reason it writes nothing and asks for one. It never suggests an exception and never writes a reason of its own. When the engine refuses the exception, for example for a locked rule, the skill puts the config back as it was and shows the engine's message.
+
+**By hand.** Add an `[[exceptions]]` entry to the config:
 
 ```toml
 [[exceptions]]
@@ -203,7 +236,11 @@ Exceptions stay visible:
 
 ## Sources for part of a monorepo
 
-A source's `paths` limit its rules to part of the code repository. In a monorepo, each team's rule set can apply only to its own folders:
+A source's `paths` limit its rules to part of the code repository. In a monorepo, each team's rule set can apply only to its own folders.
+
+**With Claude Code.** Name the folders when you add the source, for example `/codetenet:rule-sets use the rule set teams/web from https://git.example.com/acme/coding-rules.git as web-team, for services/web-ts only`. The skill writes them as `paths`.
+
+**By hand.** Add `paths` to the source:
 
 ```toml
 [[sources]]
@@ -244,7 +281,7 @@ Run `codetenet rules sync` and commit what it changed. It brings the copies and 
 - **A merge conflict in `.codetenet/rules.lock`:** keep one side of the file, run `codetenet rules sync`, and commit the lock with the copies it wrote.
 - **A rule set needs a newer CodeTenet:** run `uv tool upgrade codetenet`.
 
-The check skill in Claude Code never runs `codetenet rules sync`: fetching rules and changing the copies is the developer's decision. When the engine says the shared rules are out of sync, the skill shows the message and stops.
+The check skill in Claude Code never runs `codetenet rules sync`: fetching rules and changing the copies is the developer's decision. When the engine says the shared rules are out of sync, the skill shows the message and stops. `/codetenet:rule-sets` shows the message too, and runs the sync only when you ask for it or say yes.
 
 ## Walkthrough with the demo
 
