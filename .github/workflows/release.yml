@@ -2,7 +2,8 @@ name: Release
 
 # Started by hand. With publish false (the default) it only builds the packages,
 # checks their contents and tries the wheel on three systems, including a rules
-# sync from a small rules repository made in the job. With publish true it
+# sync from a small rules repository made in the job, and a survey of two small
+# repositories made in the job with a rules try on them. With publish true it
 # then publishes to PyPI (trusted publishing, no stored token), creates the tag
 # v<version> from pyproject.toml and a GitHub release with the two packages.
 on:
@@ -151,6 +152,74 @@ jobs:
           output="$(codetenet rules list | tr -d '\r')"
           echo "$output"
           grep -qE '^python/no-print .* company \(locked\) ' <<< "$output"
+      - name: codetenet survey --repo on two small repositories
+        run: |
+          # Two code repositories of one team, each with one Python file of 12
+          # lines (the sample leaves out files under 10 lines), and a new rules
+          # repository to survey them from.
+          for name in orders billing; do
+            mkdir -p "smoke-team/$name/src"
+            cat > "smoke-team/$name/src/service.py" <<'EOF'
+          import logging
+
+          logger = logging.getLogger(__name__)
+
+
+          def cancel(order_id: str) -> None:
+              logger.info("order %s cancelled", order_id)
+
+
+          def refund(order_id: str, cents: int) -> None:
+              print("refund", order_id)
+              logger.info("order %s refunded: %d cents", order_id, cents)
+          EOF
+            git -C "smoke-team/$name" init -q
+            git -C "smoke-team/$name" add -A
+            git -C "smoke-team/$name" -c user.name="CodeTenet smoke test" \
+              -c user.email="smoke@example.invalid" commit -q -m "One file"
+          done
+          mkdir -p smoke-team/rules
+          cd smoke-team/rules
+          git init -q
+          output="$(codetenet survey --repo ../orders --repo ../billing | tr -d '\r')"
+          echo "$output"
+          grep -q '^Survey: ' <<< "$output"
+          grep -qxF '2 repositories; the sample is in 2 part file(s) next to it (sample-01.md to sample-02.md).' <<< "$output"
+          grep -qE '^- orders \(.+\): 1 file\(s\); source files: python 1; 1 in the sample, in sample-01\.md; 0 existing rule\(s\)\.$' <<< "$output"
+          grep -qE '^- billing \(.+\): 1 file\(s\); source files: python 1; 1 in the sample, in sample-02\.md; 0 existing rule\(s\)\.$' <<< "$output"
+          # One run folder, in the rules repository, with the survey and both parts.
+          surveys=(.codetenet/.runs/*/survey.md)
+          test "${#surveys[@]}" = 1
+          run_dir="$(dirname "${surveys[0]}")"
+          test -f "$run_dir/sample-01.md"
+          test -f "$run_dir/sample-02.md"
+          # It wrote nothing into the surveyed repositories.
+          test -z "$(git -C ../orders status --porcelain --untracked-files=all)"
+          test -z "$(git -C ../billing status --porcelain --untracked-files=all)"
+      - name: codetenet rules try on the two repositories and in one of them
+        run: |
+          # A draft in a rule set of the rules repository, tried on both
+          # repositories by name, as the rule skills do.
+          cd smoke-team/rules
+          mkdir -p team/proposed/python
+          cp ../../smoke-repo/.codetenet/rules/python/no-print.md team/proposed/python/
+          output="$(codetenet rules try --rules-dir team/proposed --repo ../orders --repo ../billing | tr -d '\r')"
+          echo "$output"
+          grep -qxF 'Tried 1 rule(s) from team/proposed: 1 regex rule(s) counted, 0 AI rule(s) not counted.' <<< "$output"
+          grep -qxF "  orders: 1 flagged line(s) in 1 file(s) in the rule's scope" <<< "$output"
+          grep -qxF "  billing: 1 flagged line(s) in 1 file(s) in the rule's scope" <<< "$output"
+          test "$(grep -cxF '    src/service.py:11' <<< "$output")" = 2
+          # The same draft on the current repository, without --repo.
+          cd ../orders
+          output="$(codetenet rules try --rules-dir ../rules/team/proposed | tr -d '\r')"
+          echo "$output"
+          grep -qxF 'Tried 1 rule(s) from ../rules/team/proposed: 1 regex rule(s) counted, 0 AI rule(s) not counted.' <<< "$output"
+          grep -qxF "  orders: 1 flagged line(s) in 1 file(s) in the rule's scope" <<< "$output"
+          grep -qxF '    src/service.py:11' <<< "$output"
+          # The counts are not findings, and nothing was written.
+          grep -qxF 'These counts are not findings: rules try reports nothing and changes no file.' <<< "$output"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test -z "$(git -C ../billing status --porcelain --untracked-files=all)"
 
   publish:
     name: Publish to PyPI

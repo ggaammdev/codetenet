@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 
-def test_version_prints_0_2_0():
+def test_version_prints_0_3_0():
     result = subprocess.run(
         [sys.executable, "-m", "codetenet", "--version"],
         capture_output=True,
@@ -13,4 +13,4 @@ def test_version_prints_0_2_0():
         check=False,
     )
     assert result.returncode == 0
-    assert result.stdout.strip() == "0.2.0"
+    assert result.stdout.strip() == "0.3.0"
