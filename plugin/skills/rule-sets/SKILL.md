@@ -21,7 +21,7 @@ This skill writes only these, and only when the developer asks for them:
 
 Don't change any other file or setting: not the config's other settings (such as `base_branch` and `exclude`), not the developer's code, not rule files (the repository's own, the shared copies or drafts), not lint settings. Never edit anything in `.codetenet/shared/` or `.codetenet/rules.lock`: only `codetenet rules sync` writes them. Don't move or delete files. When the developer asks for a change outside this list, say that this skill doesn't make it and which file they change themselves.
 
-**Sync only when the developer says so.** `codetenet rules sync` fetches rule sets with the developer's git credentials and rewrites the copies and the lock. Run it only when the developer asks for it or confirms it in this conversation, never on your own, and not to make an error message go away. Before it runs for a source you added, show the developer the exact entry. It is the only command of this skill that uses the network.
+**Sync only when the developer says so.** `codetenet rules sync` fetches rule sets with the developer's git credentials and rewrites the copies and the lock. Run it only when the developer asks for it or confirms it in this conversation, never on your own, and not to make an error message go away. Before it runs for a source you added or removed, show the developer the exact entry, as it is written in the file, in a message of your own, also when the developer already asked for the sync. It is the only command of this skill that uses the network.
 
 Don't run git, and don't commit, tag or push: the developer does that, and you name the files to commit. Bash runs `codetenet --version`, `codetenet rules list`, `codetenet rules lint` and `codetenet rules sync`, and nothing else: no `grep`, `find`, `ls`, `cat`, `rm`, `mkdir` or any other command, even one that would run without a prompt. Run each `codetenet` command on its own: no `cd`, no `&&`, no pipes. Read files with Read, and change them with Edit.
 
@@ -96,8 +96,8 @@ Ask for what the developer hasn't given, all in one message, and wait for the an
 
 Then:
 
-1. Lint, write the entry at the end of the config, and lint again (step 3). Show the developer the exact entry you wrote, in a message of its own before the sync runs, also when it restores an earlier entry.
-2. **Sync**, when the developer asked for it or confirms it now; otherwise ask whether to run it, and wait. A new source takes the newest version tag of its rules repository: run `codetenet rules sync`. When the developer names a tag, or when the source is one removed before and restored at the tag it had (step 5), run `codetenet rules sync --pin NAME=TAG` instead. When the developer doesn't want the sync now, the entry stays, and until the sync runs every check in this repository stops with the message to run it: say so.
+1. Lint, write the entry at the end of the config, and lint again (step 3). Then show the developer the exact entry you wrote, as it is written in the file, in a TOML code block in a message of its own before the sync runs: also when the developer already asked for the sync in the same message, and when it restores an earlier entry. The Write or Edit tool's display of the change doesn't count as showing it.
+2. **Sync**, only after that message, when the developer asked for it or confirms it now; otherwise ask whether to run it, and wait. A new source takes the newest version tag of its rules repository: run `codetenet rules sync`. When the developer names a tag, or when the source is one removed before and restored at the tag it had (step 5), run `codetenet rules sync --pin NAME=TAG` instead. When the developer doesn't want the sync now, the entry stays, and until the sync runs every check in this repository stops with the message to run it: say so.
 3. Show the sync's output, such as `payments: v2.4.0, 213 rules (4 locked)`. When it fails, put the config back as step 3 says.
 4. Run `codetenet rules lint` again and show its result.
 5. Name the files to commit: `.codetenet/config.toml`, `.codetenet/rules.lock` and the new folder `.codetenet/shared/NAME/`.
@@ -106,8 +106,8 @@ Then:
 
 1. Before any edit, run `codetenet rules list --json`, and note the rules whose `source` is that source's name and the `exceptions` listed under them. In the config, find the source's entry and every `[[exceptions]]` entry whose `rule` is one of those rules. In the lock, find the `tag` the source is pinned to.
 2. Lint, remove the source's entry and those exception entries, and lint again (step 3).
-3. Show the developer each removed entry exactly as it was, and the tag the source was pinned at, so it can be restored the same way: the same entry at the end of the config, then `codetenet rules sync --pin NAME=TAG`.
-4. **Sync**, when the developer asked for it or confirms it now; otherwise ask, and wait. `codetenet rules sync` deletes the source's copy and its lock entry, and prints `NAME: removed`. Until it runs, every check in this repository stops with the message to run it.
+3. Show the developer each removed entry exactly as it was, and the tag the source was pinned at, so it can be restored the same way: the same entry at the end of the config, then `codetenet rules sync --pin NAME=TAG`. Show them in a TOML code block in a message of its own before the sync runs, as step 4 says, also when the developer already asked for the sync in the same message.
+4. **Sync**, only after that message, when the developer asked for it or confirms it now; otherwise ask, and wait. `codetenet rules sync` deletes the source's copy and its lock entry, and prints `NAME: removed`. Until it runs, every check in this repository stops with the message to run it.
 5. Run `codetenet rules lint` again and show its result.
 6. Name the files to commit: `.codetenet/config.toml`, `.codetenet/rules.lock` (the sync deletes it when no source is left) and the deleted folder `.codetenet/shared/NAME/`.
 

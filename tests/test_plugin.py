@@ -357,8 +357,16 @@ def test_rule_sets_skill_writes_only_entries_and_syncs_when_asked():
         "A config that you created, because there was none, is put back by emptying"
         in text
     )
-    assert "Show the developer the exact entry you wrote" in text
+    assert "Then show the developer the exact entry you wrote" in text
     assert "before the sync runs" in text
+    # The entry is shown in a message of its own before the sync, even when the
+    # developer asked for the sync in the same message.
+    assert "show the developer the exact entry, as it is written in the file" in text
+    assert (
+        "also when the developer already asked for the sync in the same message" in text
+    )
+    assert "The Write or Edit tool's display of the change doesn't count" in text
+    assert "**Sync**, only after that message" in text
     assert "put the new entry at the end of the file, after one blank line" in text
     assert "Nothing else in the file changes" in text
     assert "Name the files to commit" in text
