@@ -252,26 +252,20 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "this skill does none of that" in text
 
 
-def test_propose_rule_set_searches_once_and_sorts_every_hit():
+def test_propose_rule_set_readers_confirm_and_sort_every_hit():
     _, text = _skill("propose-rule-set")
-    # The part readers only propose candidates from their part; each merged
-    # candidate is then searched once in every repository.
-    assert "These readers only propose candidates from their part" in text
-    assert "Judge from these files alone." in text
-    assert "Don't search or read the repositories" in text
-    assert "search each merged candidate in every repository, once" in text
-    assert "Search at most 20 candidates" in text
-    # Every breaking form in every repository, and every hit sorted.
-    assert "Grep for every breaking form and every following form" in text
-    assert "Search the whole repository: scripts, tools, examples" in text
-    assert "Don't leave a hit of a breaking form unsorted." in text
-    assert "**Check each candidate you will draft.**" in text
+    # Each part reader confirms its own candidates in every repository, searches
+    # every breaking form, and sorts each hit as a break or a look-alike.
+    assert "Confirm each candidate across all the team's repositories" in text
+    assert "search for every code form that would break it, not only the forms" in text
+    assert "Sort each hit of a breaking form as a break, or as a look-alike" in text
     assert (
-        'A draft that says "None found" while the search sorted a hit in its '
-        'scope as "Breaks" is wrong' in text
+        'the breaks under "Not followed in" and the look-alikes under "Look-alikes"'
+        in text
     )
     # One practice per draft, and linter-covered parts go to the linter list.
-    assert "the same requirement on different kinds of operation" in text
+    assert "The same requirement on different kinds of operation" in text
+    assert "Every candidate you will draft states one practice" in text
     assert "goes to the linter list instead of a draft" in text
     assert (
         "List a linter rule only when it wouldn't flag the repositories' correct code"
@@ -281,12 +275,8 @@ def test_propose_rule_set_searches_once_and_sorts_every_hit():
     # A shared rule's suggested fix fits every repository.
     assert "**Examples fit every repository.**" in text
     assert "replace every name that belongs to one repository" in text
+    assert "`MYAPP_`" in text
     assert "The real places stay in the evidence." in text
-    # The reader judges a part file alone when the prompt says so.
-    reader = " ".join(
-        (ROOT / "plugin" / "agents" / "reader.md").read_text(encoding="utf-8").split()
-    )
-    assert "judge from the files it names alone, read only those" in reader
 
 
 def test_add_rule_makes_examples_neutral_only_in_a_rule_set():
