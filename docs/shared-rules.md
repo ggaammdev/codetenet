@@ -4,7 +4,7 @@ A company's coding rules don't all belong to one repository, and not every rule 
 
 To see it work first, jump to the [walkthrough with the demo](#walkthrough-with-the-demo).
 
-In Claude Code, two skills do the setup for you: `/codetenet:propose-rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the entries of `.codetenet/config.toml` and a rule set's manifest, and runs the sync when you ask for it. Each section below says first how to do it with them, then how to do it by hand, which works the same way. [skills.md](skills.md) describes the skills, with a [walkthrough](skills.md#walkthrough) that drafts a rule set and uses it.
+In Claude Code, two skills do the setup for you: `/codetenet:propose-rules` with `--rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the entries of `.codetenet/config.toml` and a rule set's manifest, and runs the sync when you ask for it. Each section below says first how to do it with them, then how to do it by hand, which works the same way. [skills.md](skills.md) describes the skills, with a [walkthrough](skills.md#walkthrough) that drafts a rule set and uses it.
 
 ## Words
 
@@ -66,10 +66,10 @@ The payments division's mobile app names `divisions/payments` and `teams/mobile`
 
 ## Set up a rules repository
 
-**With Claude Code.** In a clone of the rules repository, `/codetenet:propose-rule-set` drafts a rule set from what 2 to 5 local clones of a team's repositories agree on:
+**With Claude Code.** In a clone of the rules repository, `/codetenet:propose-rules` in its rule-set mode drafts a rule set from what 2 to 5 local clones of a team's repositories agree on:
 
 ```text
-/codetenet:propose-rule-set --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
+/codetenet:propose-rules --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
 ```
 
 It puts each conflict it finds between the repositories to you (it can miss one: see [the measured numbers](how-it-works.md#a-rule-set-from-three-repositories)), drafts up to 10 rules into `teams/billing/proposed/` with evidence from each repository, creates the manifest when it is missing, and lets you accept, edit or reject each draft. `/codetenet:add-rule "<what the rule says>" --rule-set teams/billing --repo ../invoices-api` adds one rule from your description. A rule set's `proposed/` folder is not part of it: `codetenet rules sync` doesn't copy it, and `codetenet rules lint --rule-set` doesn't read it. `codetenet rules accept --rule-set teams/billing <rule-id>` lints a draft and moves it to `teams/billing/rules/`; the skills run it when you accept a draft. To lock rules or set the CodeTenet version in a manifest, ask `/codetenet:rule-sets`, for example `/codetenet:rule-sets lock money/* in the rule set company`. The skills run no git: you commit, tag and push, as below.

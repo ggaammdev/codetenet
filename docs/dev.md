@@ -18,11 +18,19 @@ uv tool install --editable .
 
 ## The Claude Code plugin
 
-The plugin lives in `plugin/`, and `.claude-plugin/marketplace.json` makes the repository a marketplace that lists it. It has five skills in `plugin/skills/<name>/SKILL.md` and one agent, `plugin/agents/reader.md`. [skills.md](skills.md) describes them for users. The skills run the `codetenet` command, so install the engine as an editable tool first (see above); edits to `src/` then take effect without reinstalling.
+The plugin lives in `plugin/`, and `.claude-plugin/marketplace.json` makes the repository a marketplace that lists it. It has four skills in `plugin/skills/<name>/SKILL.md`, and one agent, `plugin/agents/reader.md`. The proposal skill also has a file for each of its two modes next to its `SKILL.md` (see below). [skills.md](skills.md) describes them for users. The skills run the `codetenet` command, so install the engine as an editable tool first (see above); edits to `src/` then take effect without reinstalling.
 
-The agent, started as `codetenet:reader`, reads and searches code with Read, Glob and Grep only, with no shell and no Write or Edit. Every search of code in `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:propose-rule-set` goes through it. On macOS, Linux and WSL, Claude Code leaves Glob and Grep out of a session's default tools and searches with `grep` and `find` in the shell, and a skill's `allowed-tools` doesn't bring them back; the skills don't search code in the shell, and an agent whose `tools` list Glob and Grep without Bash has them on every system. When you test a skill headless, leave `Glob` and `Grep` out of `--allowedTools`: naming either one restores both for the whole session, so the run would not see what a developer's session has.
+The agent, started as `codetenet:reader`, reads and searches code with Read, Glob and Grep only, with no shell and no Write or Edit. Every search of code in `/codetenet:propose-rules` and `/codetenet:add-rule` goes through it. On macOS, Linux and WSL, Claude Code leaves Glob and Grep out of a session's default tools and searches with `grep` and `find` in the shell, and a skill's `allowed-tools` doesn't bring them back; the skills don't search code in the shell, and an agent whose `tools` list Glob and Grep without Bash has them on every system. When you test a skill headless, leave `Glob` and `Grep` out of `--allowedTools`: naming either one restores both for the whole session, so the run would not see what a developer's session has.
 
-`tests/test_plugin.py` checks each skill's frontmatter and the lines that carry its limits (what it writes, that it runs no git, and so on). It also pins the SHA-256 of the check and propose-rules skills, because their measured accuracy depends on their exact text: a change to either one fails the test until its hash is updated, which should go together with measuring it again.
+`/codetenet:propose-rules` has two modes in three files, in `plugin/skills/propose-rules/`:
+
+- `SKILL.md` is the core: the frontmatter, what neither mode does, the engine check, and the choice of the mode from the arguments alone. It then tells Claude to read the chosen mode's file whole with the Read tool, at `${CLAUDE_SKILL_DIR}/repository.md` or `${CLAUDE_SKILL_DIR}/rule-set.md`, and to follow it, and not to read the other one. Wrong arguments stop the skill here, before either file is read.
+- `repository.md` holds the repository mode's steps 2 to 9, with the prompts of its agents; `rule-set.md` holds the rule-set mode's.
+- Claude Code fills in `$ARGUMENTS` and `${CLAUDE_SKILL_DIR}` in `SKILL.md` only, not in a file that Claude reads with Read, so the mode files use neither: they refer to the arguments "as `SKILL.md` shows them".
+
+The two modes' steps were measured separately, and their wording differs on purpose: a sentence belongs in the core only when both modes need it word for word, and a change to one mode leaves the other one's text alone.
+
+`tests/test_plugin.py` checks each skill's frontmatter and the lines that carry its limits (what it writes, that it runs no git, and so on), in the file that holds each line. It also pins the SHA-256 of the check skill and of each of the three files of `/codetenet:propose-rules`, because their measured accuracy depends on their exact text: a change to one fails the test until its hash is updated, which should go together with measuring again the mode it changes, or both modes for a change to the core.
 
 Load the plugin from your working copy for one session, in the repository you want to check:
 
@@ -32,7 +40,7 @@ claude --plugin-dir /path/to/codetenet/plugin
 
 Then type `/codetenet:check` (add `--base REF` to compare with another branch). The skill shows the verified report, with a suggested fix for each finding, and changes no code; you can then ask Claude to fix findings by number. After editing a skill, run `/reload-plugins` in the session.
 
-Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. `codetenet:reader` agents read the survey's sample, one part file each, and search the repository to confirm the candidates. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line. [writing-rules.md](writing-rules.md) explains the proposals for users.
+Type `/codetenet:propose-rules` to have rules drafted from the repository's own code into `.codetenet/proposed/` and to accept, edit or reject each draft; add `--draft-only` to stop after the drafts are written and linted. This is its repository mode; its rule-set mode is under [The rule skills](#the-rule-skills). `codetenet:reader` agents read the survey's sample, one part file each, and search the repository to confirm the candidates. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on instead of being drafted. `codetenet rules accept <rule-id>...` and `codetenet rules reject <rule-id>...` do the same from the command line. [writing-rules.md](writing-rules.md) explains the proposals for users.
 
 Validate the plugin and the marketplace from the project root:
 
@@ -80,7 +88,7 @@ uv run python scripts/eval_check.py --mode codetenet --layered --extra-rules --r
 
 ## The rule skills
 
-`/codetenet:add-rule`, `/codetenet:propose-rule-set` and `/codetenet:rule-sets` write rule drafts, config entries and manifests; [skills.md](skills.md) describes them, with a walkthrough. They use these engine commands:
+`/codetenet:add-rule`, the rule-set mode of `/codetenet:propose-rules` (`--rule-set DIR` with 2 to 5 `--repo PATH`) and `/codetenet:rule-sets` write rule drafts, config entries and manifests; [skills.md](skills.md) describes them, with a walkthrough. They use these engine commands:
 
 ```sh
 codetenet survey --repo PATH --repo PATH [--repo PATH]... [--rule-set DIR] [--json]   # survey 2 to 5 local repositories into one run folder

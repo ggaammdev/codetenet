@@ -127,9 +127,11 @@ codetenet rules reject naming/boolean-prefix            # delete a draft
 
 `rules accept` is all or nothing: if a named draft fails lint or a rule with the same ID already exists, it moves nothing and says what to fix. Accepted rules are ordinary files in `.codetenet/rules/`; commit them like any other change.
 
+This is the skill's repository mode. In a rules repository, the same skill drafts a shared rule set from several of a team's repositories; see the next section.
+
 ## Rules for many repositories
 
-A rule in a [shared rule set](shared-rules.md) is checked in every repository that uses the set, on code its author has never seen. Everything above matters more there, and a few things are new. `/codetenet:propose-rule-set` drafts a rule set from what 2 to 5 of a team's repositories agree on, and `/codetenet:add-rule --rule-set DIR --repo PATH` adds one rule to it ([skills.md](skills.md)); both write examples with names that fit every repository, because the report shows a rule's Do example as the suggested fix in each of them.
+A rule in a [shared rule set](shared-rules.md) is checked in every repository that uses the set, on code its author has never seen. Everything above matters more there, and a few things are new. `/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH` drafts a rule set from what 2 to 5 of a team's repositories agree on, and `/codetenet:add-rule --rule-set DIR --repo PATH` adds one rule to it ([skills.md](skills.md)); both try to write examples with names that fit every repository, because the report shows a rule's Do example as the suggested fix in each of them.
 
 - **Name more look-alikes.** Each repository brings its own frameworks, generated code and machinery modules. Before you tag a release, run the rule set on a few repositories of different teams and read every finding.
 - **Scope every AI rule** with `languages`, and with `paths` where a rule is about one kind of file, such as controllers or repositories. A rule that doesn't apply to a file never goes into its batch, so many rules that don't apply cost no Claude time. Many rules that do apply to the same file split it over more batches of up to 12 rules each, and in our [scale test](how-it-works.md#many-rules-and-layers) a small naming rule was sometimes missed once its batch was full. Fewer rules per file keep the check sharp.

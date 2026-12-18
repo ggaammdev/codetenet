@@ -64,7 +64,7 @@ uv tool install codetenet
 pipx install codetenet
 ```
 
-Install the Claude Code plugin with its five skills:
+Install the Claude Code plugin with its four skills:
 
 ```sh
 claude plugin marketplace add ggaammdev/codetenet
@@ -78,9 +78,8 @@ A plugin you installed before keeps its skills until you update it: run `claude 
 In Claude Code, in your repository:
 
 - **`/codetenet:check [--base REF]`** checks your change: everything on your branch that differs from the base branch, including uncommitted and new files. It shows the verified report with a suggested fix for each finding, and changes no code. You can then ask Claude to fix findings by number.
-- **`/codetenet:propose-rules [--draft-only]`** reads your repository's code and drafts rules for the conventions it already follows into `.codetenet/proposed/`, each with evidence, for you to accept, edit or reject.
+- **`/codetenet:propose-rules [--draft-only]`** reads your repository's code and drafts rules for the conventions it already follows into `.codetenet/proposed/`, each with evidence, for you to accept, edit or reject. In a rules repository, **`/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH`** drafts a shared rule set instead, from what 2 to 5 local clones of a team's repositories agree on, and puts each conflict it finds between them to you; it can miss one ([measured numbers](https://github.com/ggaammdev/codetenet/blob/main/docs/how-it-works.md#a-rule-set-from-three-repositories)).
 - **`/codetenet:add-rule "<what the rule says>"`** writes one rule from your description, with Do and Don't examples from your code, after checking that no rule already covers it. You accept, change or reject the draft.
-- **`/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH`**, in a rules repository, drafts a shared rule set from what 2 to 5 local clones of a team's repositories agree on, and puts each conflict it finds between them to you; it can miss one ([measured numbers](https://github.com/ggaammdev/codetenet/blob/main/docs/how-it-works.md#a-rule-set-from-three-repositories)).
 - **`/codetenet:rule-sets [what to do, in words]`** adds, removes, updates or pins the shared rule sets your repository uses, and records an exception when you name the rule and give the reason.
 
 You don't have to write a rule file or the configuration by hand: a skill writes them when you ask, and the engine validates what it writes. Writing them by hand still works. Rules a skill drafts wait in a `proposed/` folder, which checks never read, until you accept them. No skill runs git or changes your code. [Skills](https://github.com/ggaammdev/codetenet/blob/main/docs/skills.md) describes each one, with a walkthrough.
@@ -97,12 +96,12 @@ The checked code is read as text, never compiled or run. Supported languages: Py
 
 ## Shared rules for many repositories
 
-Rules that several of a company's repositories share, such as those of a division, a team or a product, can live in a rules repository of their own, versioned with git tags. Nothing is imposed on every repository: each code repository chooses the rule sets it uses in `.codetenet/config.toml`, so the repositories in a company's GitHub organization can use different rule sets, or none. `codetenet rules sync` copies them in, pinned to a tag, for you to commit; it is the only command that uses the network, through git. Checks read the committed copies next to the repository's own rules, report which rule set each finding comes from, and list the exceptions a repository records, with their reasons. In Claude Code, `/codetenet:propose-rules --rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the configuration and runs the sync when you ask. [Shared rule sets](https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md) explains the setup, with a walkthrough.
+Rules that several of a company's repositories share, such as those of a division, a team or a product, can live in a rules repository of their own, versioned with git tags. Nothing is imposed on every repository: each code repository chooses the rule sets it uses in `.codetenet/config.toml`, so the repositories in a company's GitHub organization can use different rule sets, or none. `codetenet rules sync` copies them in, pinned to a tag, for you to commit; it is the only command that uses the network, through git. Checks read the committed copies next to the repository's own rules, report which rule set each finding comes from, and list the exceptions a repository records, with their reasons. In Claude Code, `/codetenet:propose-rules --rule-set DIR` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the configuration and runs the sync when you ask. [Shared rule sets](https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md) explains the setup, with a walkthrough.
 
 ## Documentation
 
 - [The five-minute demo](https://github.com/ggaammdev/codetenet/blob/main/docs/demo.md): build the demo repository and check it.
-- [Skills](https://github.com/ggaammdev/codetenet/blob/main/docs/skills.md): the five skills, what each writes and never does, and a walkthrough.
+- [Skills](https://github.com/ggaammdev/codetenet/blob/main/docs/skills.md): the four skills, what each writes and never does, and a walkthrough.
 - [Writing rules](https://github.com/ggaammdev/codetenet/blob/main/docs/writing-rules.md): good rules, regex or AI, examples, allowed exceptions, rule proposals.
 - [Rule format](https://github.com/ggaammdev/codetenet/blob/main/docs/rule-format.md): the rule file, field by field, and the files of shared rule sets.
 - [Shared rule sets](https://github.com/ggaammdev/codetenet/blob/main/docs/shared-rules.md): rules shared by the repositories that choose them, with versions, locked rules and recorded exceptions.

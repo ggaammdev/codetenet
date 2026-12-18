@@ -47,6 +47,14 @@ def test_skills_page_and_readme_name_exactly_the_plugin_skills() -> None:
         assert set(re.findall(r"/codetenet:([a-z][a-z-]*)", text)) == skills
 
 
+def test_public_docs_name_only_the_plugin_skills() -> None:
+    skills = {path.parent.name for path in SKILLS.glob("*/SKILL.md")}
+    for path in PUBLIC_DOCS:
+        text = path.read_text(encoding="utf-8")
+        named = set(re.findall(r"/codetenet:([a-z][a-z-]*)", text))
+        assert named <= skills, f"{path.name} names {sorted(named - skills)}"
+
+
 def test_public_docs_name_no_internal_file_and_no_pre_release_label() -> None:
     for path in PUBLIC_DOCS:
         text = path.read_text(encoding="utf-8")

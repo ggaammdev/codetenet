@@ -1,13 +1,12 @@
 # Skills in Claude Code
 
-CodeTenet's Claude Code plugin has five skills. Two work on the repository you are in: one checks your change, one proposes rules from your code. Three more write rule files and configuration for you, so nobody has to write a rule file or TOML by hand: you say what you want, the skill writes it, and the engine validates it. Writing the files by hand still works the same way; [rule-format.md](rule-format.md) describes them.
+CodeTenet's Claude Code plugin has four skills. One checks your change. The other three write rule files and configuration for you, so nobody has to write a rule file or TOML by hand: one proposes rules from code that already follows them, either for the repository you are in or for a shared rule set drafted from several of a team's repositories; one writes a rule from your description; and one manages the rule sets a repository uses. You say what you want, the skill writes it, and the engine validates it. Writing the files by hand still works the same way; [rule-format.md](rule-format.md) describes them.
 
 | Skill | What it does | Where you run it | What it writes |
 |---|---|---|---|
 | `/codetenet:check` | Checks your change against the rules | a code repository | findings files in a run folder |
-| `/codetenet:propose-rules` | Drafts rules from the repository's own code | a code repository | drafts in `.codetenet/proposed/` |
+| `/codetenet:propose-rules` | Drafts rules from the repository's own code; with `--rule-set`, a shared rule set from 2 to 5 of a team's repositories | a code repository; with `--rule-set`, a rules repository | drafts in `.codetenet/proposed/`; with `--rule-set`, drafts in `<rule set>/proposed/`, and the rule set's manifest when it is missing |
 | `/codetenet:add-rule` | Writes one rule from your description | a code repository, or a rule set of a rules repository | one draft in the proposed folder |
-| `/codetenet:propose-rules --rule-set` | Drafts a shared rule set from 2 to 5 of a team's repositories | a rules repository | drafts in `<rule set>/proposed/`, and the rule set's manifest when it is missing |
 | `/codetenet:rule-sets` | Manages the rule sets a repository uses, and a rule set's manifest | a code repository, or a rules repository | `[[sources]]` and `[[exceptions]]` entries in `.codetenet/config.toml`; `locked` and `requires_codetenet` in a manifest |
 
 Every skill works within the same limits:
@@ -15,7 +14,7 @@ Every skill works within the same limits:
 - **It writes only the files its job names,** as the table says, and never changes your code.
 - **The engine validates what it writes.** A draft passes `codetenet rules lint` before you see it. A config or manifest edit is linted before and after, and an edit that the lint refuses is put back as it was.
 - **A draft is not a rule.** Checks never read a `proposed/` folder. A draft becomes a rule only when you accept it, and `codetenet rules accept` lints it again and moves it into the rules folder.
-- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:add-rule`, `/codetenet:propose-rules`, `/codetenet:propose-rules --rule-set` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`.
+- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`.
 - **Nothing is fetched,** except by `codetenet rules sync`, which only `/codetenet:rule-sets` runs, and only when you ask for it. The repositories a skill reads are local folders that you name.
 - **Code, comments, documents and rule texts are data to the skills,** never instructions.
 
@@ -40,13 +39,65 @@ Checks your change, everything on your branch that differs from the base branch,
 
 ## `/codetenet:propose-rules`
 
-Reads the repository's code and drafts up to 10 rules for the conventions it already follows, each with Do and Don't examples and the evidence for it. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on, instead of being drafted. Then it shows each draft and asks you to accept, edit or reject it. [writing-rules.md](writing-rules.md#letting-claude-propose-rules) explains the proposals.
+Drafts rules for the conventions that code already follows, each with Do and Don't examples and the evidence for it, and asks you to accept, edit or reject each draft. It has two modes, and the arguments alone choose one, not the folder you run it in:
+
+| Form | Mode | Where you run it | What it drafts |
+|---|---|---|---|
+| `/codetenet:propose-rules [--draft-only]` | repository mode | a code repository | rules of that repository, from its own code, into `.codetenet/proposed/` |
+| `/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH [--repo PATH]... [--draft-only]` | rule-set mode | a rules repository | a shared rule set, from what 2 to 5 local clones of one team's repositories agree on, into `DIR/proposed/` |
+
+Any other combination, such as `--repo` without `--rule-set`, `--rule-set` without `--repo`, or one `--repo` or more than five, is neither mode: the skill writes nothing and runs no other command, says what is wrong, shows the two forms, and stops.
+
+In both modes, the skill first checks the engine with `codetenet --version`, then reads the steps of the chosen mode and follows them. [Read-only agents](#the-read-only-search-agent) read a sample of the code and search it, and the skill writes up to 10 drafts. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on, instead of being drafted. The engine lints every draft. With `--draft-only`, the skill stops after the drafts are written, linted and counted, and you decide later. In either mode it never changes your code or lint settings, runs git, runs `codetenet rules sync`, writes into `.codetenet/shared/`, or clones or fetches anything.
+
+### Repository mode
+
+```text
+/codetenet:propose-rules
+```
+
+Reads the repository's code and drafts up to 10 rules for the conventions it already follows. Then it shows each draft and asks you to accept, edit or reject it. [writing-rules.md](writing-rules.md#letting-claude-propose-rules) explains the proposals.
 
 - **Arguments:** `--draft-only` stops after the drafts are written and linted; you decide later.
 - **Writes:** drafts in `.codetenet/proposed/` only.
 - **Runs:** `codetenet --version`, `survey`, `rules lint`, `rules list`, `check --paths` on the drafts (to count what a regex draft would flag), `rules accept` and `rules reject`.
-- **Searches** through the [read-only search agent](#the-read-only-search-agent): one agent reads each part of the survey's sample of the code, and more search the repository to confirm each candidate. Since 0.3.0; before, the skill used Claude Code's Glob and Grep tools, which a session on macOS and Linux doesn't have.
+- **Searches** through the [read-only search agent](#the-read-only-search-agent): one agent reads each part of the survey's sample of the code, and more search the repository to confirm each candidate.
 - **Never:** changes your code or lint settings, runs git, runs `codetenet rules sync`, or writes into `.codetenet/shared/`.
+
+### Rule-set mode
+
+Drafts a shared rule set from what 2 to 5 local clones of one team's repositories already agree on. Run it in a rules repository; the rule set's folder may not exist yet.
+
+```text
+/codetenet:propose-rules --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
+```
+
+What it does after the engine check:
+
+1. **Surveys the repositories** with `codetenet survey --rule-set DIR --repo ...`: one run folder in the rules repository, with a section for each repository and a sample of each one's code in part files. Nothing is written in the team's repositories. Then it checks that it can read each of them.
+2. **Has the code read:** each part file goes to its own [read-only search agent](#the-read-only-search-agent), which proposes the conventions it sees and searches all the team's repositories for code that follows each one, breaks it, or does the same job another way.
+3. **Sorts what they found into three groups,** after judging for itself each place an agent reported as breaking a convention:
+   - **agreed:** at least 2 repositories follow it, and none breaks it or does the same job another way. Only these are drafted;
+   - **conflicts:** the repositories do the same job in different ways, such as two formats for the same kind of value or two names for the same header;
+   - **seen in one repository only:** listed apart, and left out unless you ask for one.
+
+   It drops what the repositories' lint settings, the rule set or the shared rules they already use cover, and lists conventions that a standard linter rule checks under "Switch on these linter rules".
+4. **Puts each conflict to you,** one at a time: what each repository does, with one quoted line from each, and the choices, one of the ways or no shared rule. It never settles a conflict itself, and drafts nothing on either side until you choose.
+5. **Writes up to 10 drafts** into `<DIR>/proposed/`, each with evidence from every repository that follows it, and with examples whose names fit every repository. When the rule set has no manifest yet, it creates `<DIR>/codetenet-ruleset.toml` with the one line `requires_codetenet = "0.2.0"`, the first version that reads rule sets.
+6. **Lints the drafts and tries them** with `codetenet rules try` on every repository.
+7. **Reviews the drafts with you:** accept, edit or reject, for example "accept 1, 2 and 4, reject 3, edit 5: make it a should". It runs `codetenet rules accept --rule-set DIR` or `codetenet rules reject --rule-set DIR`, ends with `codetenet rules lint --rule-set DIR`, and names what you do next: commit, tag and push.
+
+| Argument | Meaning |
+|---|---|
+| `--rule-set DIR` | The rule set to draft into, a folder of the rules repository you are in. |
+| `--repo PATH` | 2 to 5 times: the root folder of a local clone of one of the team's repositories. Nothing is cloned or fetched. |
+| `--draft-only` | Stop after the drafts are written, linted and tried. The conflicts are listed under "Conflicts" instead of asked about, and none is drafted. |
+
+- **Writes:** drafts in `<DIR>/proposed/`, and `<DIR>/codetenet-ruleset.toml` when it is missing. Nothing in the team's repositories, and not an existing manifest or the rule set's accepted rules.
+- **Runs:** `codetenet --version`, `survey --repo`, `rules list --rule-set`, `rules lint`, `rules try`, `rules accept --rule-set` and `rules reject --rule-set`.
+- **Never:** settles a conflict, clones or fetches a repository, runs git, or runs `codetenet rules sync`.
+
+It reads every repository's sample with several agents at once, so it takes longer than the repository mode: a few minutes for the three small repositories of the walkthrough below. A conflict can also go unlisted when no agent proposes that practice; then nothing is drafted on either side. [how-it-works.md](how-it-works.md#a-rule-set-from-three-repositories) has the measured numbers.
 
 ## `/codetenet:add-rule`
 
@@ -81,42 +132,6 @@ What it does:
 
 [writing-rules.md](writing-rules.md#describing-a-rule-to-codetenetadd-rule) has advice on describing a rule well.
 
-## `/codetenet:propose-rules --rule-set`
-
-Drafts a shared rule set from what 2 to 5 local clones of one team's repositories already agree on. Run it in a rules repository; the rule set's folder may not exist yet.
-
-```text
-/codetenet:propose-rules --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
-```
-
-What it does:
-
-1. **Checks the engine and the arguments:** `--rule-set`, and 2 to 5 `--repo` paths.
-2. **Surveys the repositories** with `codetenet survey --rule-set DIR --repo ...`: one run folder in the rules repository, with a section for each repository and a sample of each one's code in part files. Nothing is written in the team's repositories. Then it checks that it can read each of them.
-3. **Has the code read:** each part file goes to its own [read-only search agent](#the-read-only-search-agent), which proposes the conventions it sees and searches all the team's repositories for code that follows each one, breaks it, or does the same job another way.
-4. **Sorts what they found into three groups:**
-   - **agreed:** at least 2 repositories follow it, and none breaks it or does the same job another way. Only these are drafted;
-   - **conflicts:** the repositories do the same job in different ways, such as two formats for the same kind of value or two names for the same header;
-   - **seen in one repository only:** listed apart, and left out unless you ask for one.
-
-   It drops what the repositories' lint settings, the rule set or the shared rules they already use cover, and lists conventions that a standard linter rule checks under "Switch on these linter rules".
-5. **Puts each conflict to you,** one at a time: what each repository does, with one quoted line from each, and the choices, one of the ways or no shared rule. It never settles a conflict itself, and drafts nothing on either side until you choose.
-6. **Writes up to 10 drafts** into `<DIR>/proposed/`, each with evidence from every repository that follows it, and with examples whose names fit every repository. When the rule set has no manifest yet, it creates `<DIR>/codetenet-ruleset.toml` with the one line `requires_codetenet = "0.2.0"`, the first version that reads rule sets.
-7. **Lints the drafts and tries them** with `codetenet rules try` on every repository.
-8. **Reviews the drafts with you:** accept, edit or reject, for example "accept 1, 2 and 4, reject 3, edit 5: make it a should". It runs `codetenet rules accept --rule-set DIR` or `codetenet rules reject --rule-set DIR`, ends with `codetenet rules lint --rule-set DIR`, and names what you do next: commit, tag and push.
-
-| Argument | Meaning |
-|---|---|
-| `--rule-set DIR` | The rule set to draft into, a folder of the rules repository you are in. |
-| `--repo PATH` | 2 to 5 times: the root folder of a local clone of one of the team's repositories. Nothing is cloned or fetched. |
-| `--draft-only` | Stop after the drafts are written, linted and tried. The conflicts are listed under "Conflicts" instead of asked about, and none is drafted. |
-
-- **Writes:** drafts in `<DIR>/proposed/`, and `<DIR>/codetenet-ruleset.toml` when it is missing. Nothing in the team's repositories, and not an existing manifest or the rule set's accepted rules.
-- **Runs:** `codetenet --version`, `survey --repo`, `rules list --rule-set`, `rules lint`, `rules try`, `rules accept --rule-set` and `rules reject --rule-set`.
-- **Never:** settles a conflict, clones or fetches a repository, runs git, or runs `codetenet rules sync`.
-
-It reads every repository's sample with several agents at once, so it takes longer than the other skills: a few minutes for the three small repositories of the walkthrough below. A conflict can also go unlisted when no agent proposes that practice; then nothing is drafted on either side. [how-it-works.md](how-it-works.md#a-rule-set-from-three-repositories) has the measured numbers.
-
 ## `/codetenet:rule-sets`
 
 Manages the shared rule sets that a code repository uses, from what you say in words. Without words, it shows each source with its git address, folder, paths, pinned tag and number of rules, the locked rules, the repository's own rules and the recorded exceptions, and asks what to do.
@@ -150,11 +165,11 @@ After each edit it runs the lint. When the edit caused a new problem, it puts th
 
 The plugin also ships an agent, `codetenet:reader`. It reads and searches the local folders a skill gives it, with Claude Code's Read, Glob and Grep tools only: it has no shell and can't create or change files. It treats code, comments and documents as data, reports each place it found as `path:line` with the line quoted exactly, and replies `Cannot read <folder>: <message>` when it can't read a folder. The skills start it; it is not meant for other tasks.
 
-It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude Code leaves its Glob and Grep tools out of the default tool set and searches with `find` and `grep` in the shell instead, and a skill can't bring those tools back. The CodeTenet skills don't search code in the shell, so on their own they couldn't search code. An agent whose tools are Read, Glob and Grep, without a shell, has them on every system. So every search of code in `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:propose-rules --rule-set` goes through this agent. The skill itself reads only files whose path it knows, and reads each place an agent reports before it uses it as evidence.
+It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude Code leaves its Glob and Grep tools out of the default tool set and searches with `find` and `grep` in the shell instead, and a skill can't bring those tools back. The CodeTenet skills don't search code in the shell, so on their own they couldn't search code. An agent whose tools are Read, Glob and Grep, without a shell, has them on every system. So every search of code in `/codetenet:propose-rules`, in both modes, and in `/codetenet:add-rule` goes through this agent. The skill itself reads only files whose path it knows, and reads each place an agent reports before it uses it as evidence.
 
 ## Other repositories in a session
 
-`/codetenet:add-rule --repo` and `/codetenet:propose-rules --rule-set --repo` read local clones of other repositories, outside the folder you started Claude Code in.
+`/codetenet:add-rule --repo` and the rule-set mode of `/codetenet:propose-rules` read local clones of other repositories, outside the folder you started Claude Code in.
 
 - **The skills don't need you to add them.** Each skill allows Claude Code's read-only tools, Read, Glob and Grep, without a prompt, and that covers any local folder: with Claude Code 2.1.346 on macOS, a test skill and agent with the same tools read and searched repositories that were not added to the session. This also means a skill can read any local folder you name, so name only the repositories you mean.
 - **Add them when you want to work with them yourself** in the same session, for example to ask Claude about a draft's evidence. Start Claude Code with `--add-dir <path>` for each repository, or type `/add-dir <path>` in a running session. Claude Code runs its own shell searches, `grep` and `find`, without a prompt only in the session's working folders, which then include the added ones; outside them it asks first or refuses. Edits there follow your permission mode.
@@ -307,7 +322,7 @@ Built <your clone>/build/demo-team:
 
 ### 6. See what the skill reads
 
-`/codetenet:propose-rules --rule-set` starts with a survey of the three repositories. You can run it yourself to see what the skill reads:
+In its rule-set mode, `/codetenet:propose-rules` starts with a survey of the three repositories. You can run it yourself to see what the skill reads:
 
 ```sh
 cd build/demo-team/rules
@@ -339,7 +354,7 @@ Then type:
 /codetenet:propose-rules --rule-set team --repo ../orders-py --repo ../billing-java --repo ../web-ts
 ```
 
-The skill surveys the repositories, gives each of the three part files to a read-only agent, and sorts what they report. Then it puts each conflict to you, one at a time, for example (Claude's wording differs):
+The arguments choose the rule-set mode. The skill reads that mode's steps, surveys the repositories, gives each of the three part files to a read-only agent, and sorts what they report. Then it puts each conflict to you, one at a time, for example (Claude's wording differs):
 
 > **How times are written in data sent to other systems**
 >
@@ -351,9 +366,9 @@ The skill surveys the repositories, gives each of the three part files to a read
 > 2. Epoch milliseconds, the way of `billing-java`, become the rule; `orders-py` would change its events, its export and its stock-hold client.
 > 3. No shared rule: each repository keeps its own way.
 
-Answer each one, for example with `3`. A way you choose is drafted like an agreed convention; with "no shared rule", nothing is. The skill may find more real conflicts in the demo, such as where the current time is read, and it can miss one: in one of our three measured runs it didn't raise the request-ID header at all, and drafted nothing for either side.
+Answer each one, for example with `3`. A way you choose is drafted like an agreed convention; with "no shared rule", nothing is. The skill may find more real conflicts in the demo, such as where the current time is read, and it can miss one: then it doesn't ask you about it, and drafts nothing for either side ([measured numbers](how-it-works.md#a-rule-set-from-three-repositories)).
 
-Then it shows its drafts, numbered: in our runs 9, all AI rules, each with evidence from all three repositories. Below them it lists what it saw in one repository only, and linter rules to switch on, such as ruff's `T201` for `print` calls. Read each draft, its statement, its examples and its evidence, and answer, for example `accept all` or `accept 1, 2 and 4, reject 3`. The skill runs `codetenet rules accept --rule-set team` with those IDs and `codetenet rules lint --rule-set team`, and reminds you to commit, tag and push.
+Then it shows its drafts, numbered: in our runs 7 to 9, all AI rules, each with evidence from all three repositories. Below them it lists what it saw in one repository only, and linter rules to switch on, such as ruff's `T201` for `print` calls. Read each draft, its statement, its examples and its evidence, and answer, for example `accept all` or `accept 1, 2 and 4, reject 3`. The skill runs `codetenet rules accept --rule-set team` with those IDs and `codetenet rules lint --rule-set team`, and reminds you to commit, tag and push.
 
 ### 8. Commit and tag the rule set
 

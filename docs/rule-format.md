@@ -255,7 +255,7 @@ locked = ["logging/no-personal-data", "money/*"]
 | `requires_codetenet` | no | The lowest CodeTenet version that can read the rule set, as three numbers. An older engine stops and says to upgrade. |
 | `locked` | no | Rule IDs, or `<namespace>/*` for every rule of a namespace, that no exception can switch off or lower. Each entry must match at least one rule of the set. |
 
-Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries. In Claude Code, `/codetenet:rule-sets` sets `locked` and `requires_codetenet` for you, and `/codetenet:propose-rule-set` creates a missing manifest with `requires_codetenet = "0.2.0"`.
+Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries. In Claude Code, `/codetenet:rule-sets` sets `locked` and `requires_codetenet` for you, and `/codetenet:propose-rules --rule-set DIR` creates a missing manifest with `requires_codetenet = "0.2.0"`.
 
 Drafts of a rule set's rules wait in `<rule set>/proposed/`, laid out like `rules/`. That folder is not part of the rule set: `codetenet rules sync` doesn't copy it, and `codetenet rules lint --rule-set` doesn't read it. `codetenet rules accept --rule-set DIR <rule-id>...` lints drafts and moves them to `DIR/rules/`, and `codetenet rules reject --rule-set DIR <rule-id>...` deletes them.
 
