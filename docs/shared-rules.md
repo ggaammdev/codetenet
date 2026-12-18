@@ -61,8 +61,6 @@ The payments division's mobile app names `divisions/payments` and `teams/mobile`
 
 ## Before you start
 
-- **Everyone working in a repository with sources needs CodeTenet 0.2.0 or later**, and so does its CI. CodeTenet 0.1.0 doesn't know the new settings: its `codetenet check` and `codetenet prepare` stop with an `unknown setting(s)` error, and its `rules list` and `rules lint` quietly see only the repository's own rules. Check with `codetenet --version`, and upgrade with `uv tool upgrade codetenet` (or `pipx upgrade codetenet`).
-- **The skills that write rule sets and config need CodeTenet 0.3.0 or later:** `/codetenet:add-rule`, `/codetenet:propose-rule-set` and `/codetenet:rule-sets`, for the developer who runs them. The rule sets and the config they write need only 0.2.0.
 - **Only `codetenet rules sync` needs access to the rules repository.** It runs git with the machine's own git credentials, so it reaches whatever your git can reach, such as the company's internal git server. Every other command reads the committed copies only, so developers, CI and agents can check a change without access to the rules repository.
 - **A rule set is instructions for the checker.** Claude reads every rule's text when it judges a batch, so a rule set from someone you don't trust could steer the check: hide findings, or ask for things that have nothing to do with checking. Add only sources you trust, control who can push tags to the rules repository, and review each rule update in its pull request like code.
 
@@ -285,7 +283,7 @@ The check skill in Claude Code never runs `codetenet rules sync`: fetching rules
 
 ## Walkthrough with the demo
 
-The demo builds a rules repository and a code repository that uses it, from the same 12 rules as the [five-minute demo](demo.md). You need CodeTenet 0.2.0 or later (`codetenet --version`), git, and [uv](https://docs.astral.sh/uv/). Output paths that start with `<your clone>`, and commit hashes, differ on your machine.
+The demo builds a rules repository and a code repository that uses it, from the same 12 rules as the [five-minute demo](demo.md). You need CodeTenet, git, and [uv](https://docs.astral.sh/uv/). Output paths that start with `<your clone>`, and commit hashes, differ on your machine.
 
 ### 1. Build the demo
 

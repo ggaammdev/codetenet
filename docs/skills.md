@@ -21,13 +21,6 @@ Every skill works within the same limits:
 
 ## Install and update
 
-The three skills that write rules and configuration need CodeTenet 0.3.0 or later. Each checks `codetenet --version` first and tells you to upgrade when the engine is older:
-
-```sh
-codetenet --version
-uv tool upgrade codetenet        # or: pipx upgrade codetenet
-```
-
 Install the plugin as the [README](../README.md#install) says. A plugin you installed before keeps its old skills until you update it:
 
 ```sh
@@ -66,7 +59,7 @@ Writes one rule from your description, in your own words, with or without a code
 
 What it does:
 
-1. **Checks the engine:** 0.3.0 or later.
+1. **Checks the engine** with `codetenet --version`.
 2. **Finds the place.** In a code repository, it runs `codetenet survey` for the languages, the lint settings and the existing rules, the repository's own and the shared ones. With `--rule-set DIR`, it lists that rule set's rules, and with `--repo`, the rules those repositories already have. It lists the drafts waiting in the proposed folder too.
 3. **Stops when a rule already covers your description,** an existing rule or a waiting draft: it names that rule, quotes the sentence that covers your description, and writes nothing. When your description doesn't say what code breaks the rule, it asks you one question instead of guessing.
 4. **Searches the code** through the [read-only search agent](#the-read-only-search-agent): code that follows the rule, code that breaks it, and correct code that only looks like a violation, in the code repository or in each `--repo` repository.
@@ -169,7 +162,7 @@ It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude C
 
 ## Walkthrough
 
-This walkthrough writes one rule in the demo, drafts a rule set from the team demo and uses it in one of its repositories, and records an exception in the layered demo. You need CodeTenet 0.3.0 or later with the plugin, git, [uv](https://docs.astral.sh/uv/), and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, signed in.
+This walkthrough writes one rule in the demo, drafts a rule set from the team demo and uses it in one of its repositories, and records an exception in the layered demo. You need CodeTenet with the plugin, git, [uv](https://docs.astral.sh/uv/), and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, signed in.
 
 The shell steps show the engine's real output. Output paths that start with `<your clone>`, the run folder's `<run-id>`, and `<N>`, the number of rules you accepted, differ on your machine. The steps in Claude Code show what you type and what the skill does; Claude's wording, and the drafts it writes, differ from run to run.
 
