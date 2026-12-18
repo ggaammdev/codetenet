@@ -215,7 +215,7 @@ def test_the_plugin_has_four_skills_and_no_old_command():
     assert skills == SKILL_NAMES
     for path in (ROOT / "plugin").rglob("*"):
         if path.is_file():
-            assert "propose-rule-set" not in path.read_text(encoding="utf-8"), path
+            assert b"propose-rule-set" not in path.read_bytes(), path
 
 
 def test_reader_agent_only_reads_and_searches():
