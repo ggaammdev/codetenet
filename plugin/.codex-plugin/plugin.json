@@ -1,0 +1,13 @@
+{
+  "name": "codetenet",
+  "version": "0.4.0",
+  "description": "Check your change against your company's coding rules, with regex and AI, before you open a pull request.",
+  "author": {
+    "name": "CodeTenet"
+  },
+  "homepage": "https://github.com/ggaammdev/codetenet",
+  "repository": "https://github.com/ggaammdev/codetenet",
+  "license": "Apache-2.0",
+  "keywords": ["code-review", "coding-rules", "conventions", "lint"],
+  "skills": "./codex-skills/"
+}
