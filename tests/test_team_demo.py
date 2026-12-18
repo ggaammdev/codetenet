@@ -24,6 +24,20 @@ KEY = json.loads((DEMO / "team-expected.json").read_text(encoding="utf-8"))
 DEMO_KEY = json.loads((DEMO / "expected.json").read_text(encoding="utf-8"))
 REPOSITORIES = ("orders-py", "billing-java", "web-ts")
 GROUPS = ("shared", "single", "unseen")
+# Where each planted request-ID middleware is registered: the file that builds
+# the service's app, and the lines that demo/team/ adds to it.
+REGISTRATIONS = {
+    "orders-py": (
+        "services/orders-py/app/main.py",
+        "from app.middleware.request_id import RequestIdMiddleware",
+        "app.add_middleware(RequestIdMiddleware)",
+    ),
+    "web-ts": (
+        "services/web-ts/src/server.ts",
+        'import { withCorrelationId } from "./middleware/correlationId";',
+        "app.use(withCorrelationId);",
+    ),
+}
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -50,14 +64,17 @@ def files_of(folder: Path) -> list[str]:
 
 
 def service_files(name: str) -> dict[str, Path]:
-    """Each file of a service repository, mapped to its source in demo/."""
+    """Each file of a service repository, mapped to its source in demo/.
+
+    A file of demo/team/ with the path of a base file replaces it.
+    """
     base = {
         path: BASE / path
         for path in files_of(BASE)
         if path.startswith(f"services/{name}/")
     }
     team = {path: TEAM / name / path for path in files_of(TEAM / name)}
-    assert team and not set(team) & set(base)
+    assert team
     return base | team
 
 
@@ -94,6 +111,21 @@ def test_each_service_repository_holds_only_its_service_and_no_rule(team):
         assert not any(".codetenet" in path for path in tracked)
         for path, source in expected.items():
             assert (repo / path).read_bytes() == source.read_bytes(), path
+
+
+@needs_git
+def test_the_planted_middlewares_are_registered_in_the_apps(team):
+    for name, (path, *registration) in REGISTRATIONS.items():
+        repo = team / name
+        text = (repo / path).read_text(encoding="utf-8")
+        lines = [line.strip() for line in text.splitlines()]
+        assert all(line in lines for line in registration), path
+        # demo/team/ only adds lines to the base file, in the second commit.
+        rest = iter(lines)
+        base = (BASE / path).read_text(encoding="utf-8").splitlines()
+        assert all(line.strip() in rest for line in base), path
+        changed = git(repo, "diff", "--name-only", "HEAD~1", "HEAD").splitlines()
+        assert path in changed
 
 
 @needs_git

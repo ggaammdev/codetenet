@@ -299,9 +299,9 @@ uv run python scripts/make_demo_repo.py --team
 
 ```text
 Built <your clone>/build/demo-team:
-  orders-py/: services/orders-py/, 12 files of demo/base/ and 4 of demo/team/orders-py/
+  orders-py/: services/orders-py/, 12 files of demo/base/ and 4 of demo/team/orders-py/, which also adds lines to app/main.py
   billing-java/: services/billing-java/, 12 files of demo/base/ and 3 of demo/team/billing-java/
-  web-ts/: services/web-ts/, 12 files of demo/base/ and 3 of demo/team/web-ts/
+  web-ts/: services/web-ts/, 12 files of demo/base/ and 3 of demo/team/web-ts/, which also adds lines to src/server.ts
   rules/: an empty git repository for rule sets
 ```
 

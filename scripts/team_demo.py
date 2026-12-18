@@ -5,8 +5,10 @@ service of demo/base/ under the same path as in the demo, for example
 services/orders-py/, without the demo's rules, plus the files of
 demo/team/<repository>/. Those add code in which two practices outside the 12
 rules are followed in two ways by two of the services; demo/team-expected.json
-names them. Next to the service repositories, rules/ is an empty git
-repository where a team's rule set is drafted.
+names them. A file there with the path of a base file replaces it and only adds
+lines to it, such as the lines that register a planted middleware in the app.
+Next to the service repositories, rules/ is an empty git repository where a
+team's rule set is drafted.
 """
 
 from dataclasses import dataclass
@@ -66,12 +68,19 @@ def base_files(repository: ServiceRepository) -> list[str]:
     return [path for path in files_under(BASE) if path.startswith(repository.service)]
 
 
+def adds_lines_only(base: Path, team: Path) -> bool:
+    """Whether ``team`` holds every line of ``base``, in the same order."""
+    lines = iter(team.read_text(encoding="utf-8").splitlines())
+    return all(line in lines for line in base.read_text(encoding="utf-8").splitlines())
+
+
 def team_files(repository: ServiceRepository) -> list[str]:
     """Return the files of demo/team/<repository>/, which add to its service.
 
-    Fails when one lies outside the service's folder or would replace a file of
-    demo/base/: the base code stays as it is, so the answer key's split of the
-    known rules stays true.
+    A file with the path of a file of demo/base/ replaces it. Fails when a file
+    lies outside the service's folder, or replaces a file of demo/base/ with
+    other than added lines: the base code stays as it is, so the answer key's
+    split of the known rules stays true.
     """
     folder = TEAM / repository.name
     files = files_under(folder) if folder.is_dir() else []
@@ -82,14 +91,15 @@ def team_files(repository: ServiceRepository) -> list[str]:
         if not path.startswith(repository.service)
     ]
     problems += [
-        f"{path} would replace the file of demo/base/"
+        f"{path} changes or removes lines of the file of demo/base/"
         for path in files
-        if (BASE / path).exists()
+        if (BASE / path).exists() and not adds_lines_only(BASE / path, folder / path)
     ]
     if problems:
         raise SystemExit(
-            f"demo/team/{repository.name}/ must add new files under "
-            f"{repository.service} only, but {'; '.join(problems)}."
+            f"demo/team/{repository.name}/ must add files, or lines to files of "
+            f"demo/base/, under {repository.service} only, but "
+            f"{'; '.join(problems)}."
         )
     return files
 
@@ -105,12 +115,14 @@ def check_team_folder() -> None:
         )
 
 
-def build_team(out: Path) -> list[tuple[str, str, int, int]]:
+def build_team(out: Path) -> list[tuple[str, str, int, int, list[str]]]:
     """Build the service repositories and the empty rules repository in ``out``.
 
     Each service repository gets two commits on ``main``: its service of
     demo/base/, then its files of demo/team/. Return, for each, its name, its
-    service's folder and how many files came from demo/base/ and demo/team/.
+    service's folder, how many files came from demo/base/, how many new files
+    came from demo/team/, and the files of demo/base/ that demo/team/ adds
+    lines to.
     """
     check_team_folder()
     planned = [
@@ -130,7 +142,13 @@ def build_team(out: Path) -> list[tuple[str, str, int, int]]:
     rules.mkdir()
     init_repo(rules)
     return [
-        (repository.name, repository.service, len(base), len(team))
+        (
+            repository.name,
+            repository.service,
+            len(base),
+            len(set(team) - set(base)),
+            sorted(set(team) & set(base)),
+        )
         for repository, base, team in planned
     ]
 
@@ -139,9 +157,11 @@ def build_and_report(out: Path) -> None:
     """Build the team demo in ``out`` and say what is in it."""
     built = build_team(out)
     print(f"Built {out}:")
-    for name, service, base, team in built:
+    for name, service, base, new, changed in built:
+        added_to = ", ".join(path.removeprefix(service) for path in changed)
         print(
             f"  {name}/: {service}, {base} files of demo/base/ "
-            f"and {team} of demo/team/{name}/"
+            f"and {new} of demo/team/{name}/"
+            + (f", which also adds lines to {added_to}" if changed else "")
         )
     print(f"  {RULES_REPOSITORY}/: an empty git repository for rule sets")
