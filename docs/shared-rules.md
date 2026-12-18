@@ -131,7 +131,7 @@ Before you tag a release, try the rule sets on a few code repositories: a rule t
 /codetenet:rule-sets use the rule set teams/billing from https://git.example.com/acme/coding-rules.git as billing-team, for services/billing only, and run the sync
 ```
 
-It asks for anything missing (a name, the git address, the folder, and paths if the rule set applies to part of the repository), writes a `[[sources]]` entry like the second one below at the end of the config, shows you the exact entry, runs `codetenet rules sync` when you say so, runs the lint, and names the files to commit. It never guesses an address or a folder, and changes nothing else in the file.
+It asks for anything missing (a name, the git address, the folder, and paths if the rule set applies to part of the repository), writes a `[[sources]]` entry like the second one below at the end of the config, shows you the exact entry and asks before it runs `codetenet rules sync`, also when you asked for the sync, then runs the lint, and names the files to commit. It never guesses an address or a folder, and changes nothing else in the file.
 
 **By hand.** Name the rule sets in `.codetenet/config.toml` at the root of the code repository, one `[[sources]]` entry each, in the order of the layers. `[[sources]]` and `[[exceptions]]` are refused in a config file below the root, because the lock and the copies live at the root; use `paths` to limit a rule set to part of the repository.
 

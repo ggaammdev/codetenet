@@ -132,8 +132,8 @@ Manages the shared rule sets that a code repository uses, from what you say in w
 
 Each of these jobs happens only when you ask for it:
 
-- **Add a source.** It asks for what you haven't given, all at once: a name, the rules repository's git address, the rule set's folder, and `paths` if the rule set applies to part of the repository only. It never guesses the address or the folder. It writes the `[[sources]]` entry at the end of `.codetenet/config.toml`, shows you the exact entry before the sync, runs `codetenet rules sync` when you say so, runs the lint, and names the files to commit.
-- **Remove a source,** together with the exceptions recorded for its rules. It shows each removed entry and the tag the source was pinned at, so you can use it again the same way.
+- **Add a source.** It asks for what you haven't given, all at once: a name, the rules repository's git address, the rule set's folder, and `paths` if the rule set applies to part of the repository only. It never guesses the address or the folder. It writes the `[[sources]]` entry at the end of `.codetenet/config.toml`, then stops: it shows you the exact entry and asks whether to run the sync, also when your request already asked for it. When you say yes, it runs `codetenet rules sync` and the lint, and names the files to commit.
+- **Remove a source,** together with the exceptions recorded for its rules. It shows each removed entry and the tag the source was pinned at, so you can use it again the same way, and asks before it runs the sync.
 - **Update or pin a source:** `codetenet rules sync --update [NAME]` moves sources to their newest tag, `--pin NAME=TAG` to the tag you name.
 - **Record an exception,** only when you name the rule and give the reason in your own words. It never suggests an exception and never writes a reason of its own. Without a reason it writes nothing and asks for one. Whether a rule takes an exception is for the engine to say: a locked rule, or one of the repository's own rules, takes none, and the skill shows the engine's message and leaves the config as it was.
 - **Remove an exception.**
@@ -404,7 +404,7 @@ claude
 /codetenet:rule-sets this folder is the repository's root; use the rule set in the folder team of ../rules as the source team, and run the sync
 ```
 
-The repository has no `.codetenet/` folder yet, which is why the prompt says that this is its root. The skill creates `.codetenet/config.toml` with the entry, and shows it to you before the sync:
+The repository has no `.codetenet/` folder yet, which is why the prompt says that this is its root. The skill creates `.codetenet/config.toml` with the entry, shows it to you, and asks whether to run the sync, although the prompt asked for it:
 
 ```toml
 [[sources]]
@@ -413,7 +413,7 @@ git = "../rules"
 folder = "team"
 ```
 
-Then it runs `codetenet rules sync`, which prints `team: v1.0.0, <N> rules`, runs `codetenet rules lint`, which prints `<N> rules in 1 layer(s), no problems.`, and names the files to commit: `.codetenet/config.toml`, `.codetenet/rules.lock` and `.codetenet/shared/team/`.
+Answer yes. Then it runs `codetenet rules sync`, which prints `team: v1.0.0, <N> rules`, runs `codetenet rules lint`, which prints `<N> rules in 1 layer(s), no problems.`, and names the files to commit: `.codetenet/config.toml`, `.codetenet/rules.lock` and `.codetenet/shared/team/`.
 
 ```sh
 cat .codetenet/config.toml

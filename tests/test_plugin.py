@@ -336,6 +336,13 @@ def test_rule_sets_skill_writes_only_entries_and_syncs_when_asked():
     assert "It is the only command of this skill that uses the network" in text
     # A removed source can be restored as it was, at the tag it had.
     assert "the tag the source was pinned at, so it can be restored" in text
+    # After adding or removing a source, the reply ends with the entry and a
+    # question, so the developer sees it before any sync; nothing claims it
+    # was shown when it was not.
+    assert "**Show the entry and stop.** End your reply here" in text
+    assert "**Show the removed entries and stop.** End your reply here" in text
+    assert text.count("Do this also when the developer already asked for the sync") == 2
+    assert "Don't say that an entry was shown unless a text of yours holds it." in text
     assert "`codetenet rules sync --pin NAME=TAG` at the tag it was pinned at" in text
     # No git, no other commands, no code changes.
     assert "Don't run git, and don't commit, tag or push" in text
@@ -357,16 +364,13 @@ def test_rule_sets_skill_writes_only_entries_and_syncs_when_asked():
         "A config that you created, because there was none, is put back by emptying"
         in text
     )
-    assert "Then show the developer the exact entry you wrote" in text
-    assert "before the sync runs" in text
-    # The entry is shown in a message of its own before the sync, even when the
-    # developer asked for the sync in the same message.
-    assert "show the developer the exact entry, as it is written in the file" in text
-    assert (
-        "also when the developer already asked for the sync in the same message" in text
-    )
-    assert "The Write or Edit tool's display of the change doesn't count" in text
-    assert "**Sync**, only after that message" in text
+    assert "show the exact entry you wrote, as it is written in the file" in text
+    assert "without running the sync" in text
+    # A sync for an added or removed source waits for the developer's yes, even
+    # when they asked for the sync in their request.
+    assert "run it only when the developer says yes" in text
+    assert "the Write or Edit tool's display of the change doesn't count" in text
+    assert "**Sync**, when the developer says yes" in text
     assert "put the new entry at the end of the file, after one blank line" in text
     assert "Nothing else in the file changes" in text
     assert "Name the files to commit" in text
