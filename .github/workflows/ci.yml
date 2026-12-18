@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Every branch: each piece of work has its own branch, and main gets it
+  # only by a fast-forward merge once CI is green there.
   push:
-    branches: [main]
+    branches: ["**"]
   workflow_dispatch:
 
 jobs:
