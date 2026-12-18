@@ -43,6 +43,14 @@ PINNED_SKILLS = {
     ),
 }
 
+# The SHA-256 of each Codex text once it has been measured in Codex, with LF line
+# endings. Change a hash only together with a new measurement of that skill.
+PINNED_CODEX_SKILLS = {
+    "check/SKILL.md": (
+        "de482544de2247dcb3009cc44b29cb53702dd6e482df64ead21b10efa35605c0"
+    ),
+}
+
 SKILL_NAMES = {"check", "propose-rules", "add-rule", "rule-sets"}
 
 CLAUDE_SKILLS = ROOT / "plugin" / "skills"
@@ -303,6 +311,13 @@ def test_check_and_propose_rules_skills_stay_word_for_word():
         data = (ROOT / "plugin" / "skills" / file).read_bytes()
         digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
         assert digest == expected, f"plugin/skills/{file} changed"
+
+
+def test_the_measured_codex_texts_stay_word_for_word():
+    for file, expected in PINNED_CODEX_SKILLS.items():
+        data = (CODEX_SKILLS / file).read_bytes()
+        digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+        assert digest == expected, f"plugin/codex-skills/{file} changed"
 
 
 def test_the_plugin_has_four_skills_and_no_old_command():
