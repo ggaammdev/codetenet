@@ -92,8 +92,14 @@ CHECK_SAFEGUARDS = (
     "Don't fix anything, don't offer other next steps, and don't change any file.",
 )
 
-# Codex's prompt for a batch's sub-agent: Claude's, and how to write the file.
+# Codex's prompt for a batch's sub-agent: Claude's, how to read the whole batch
+# with the shell, which cuts long outputs, and how to write the file.
 CODEX_BATCH_PROMPT = BATCH_PROMPT.replace(
+    "`<run folder>/batch-NNN.md` and follow",
+    "`<run folder>/batch-NNN.md` whole, from its first line to its last (the shell "
+    "cuts a long output in the middle, so read it in parts, a few hundred lines at "
+    "a time; don't search it or show only some of its lines instead), and follow",
+).replace(
     "(`[]`).",
     "(`[]`), with Codex's own file edits (`apply_patch`), never with a shell command.",
 )
@@ -610,6 +616,11 @@ def test_the_codex_check_keeps_the_safeguards_in_codex_words():
     assert (
         "Write only the findings files, and only into the run folder, with Codex's "
         "own file edits (`apply_patch`), never with a shell command." in text
+    )
+    # The shell cuts long outputs, so a batch is read whole, in parts.
+    assert (
+        "Read each batch whole before you judge it, from its first line to its last."
+        in text
     )
     # Plain sub-agents, 3 at once, and the batches judged here when none starts.
     assert "a plain sub-agent with no agent type" in text
