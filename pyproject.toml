@@ -1,6 +1,6 @@
 [project]
 name = "codetenet"
-version = "0.3.0"
+version = "0.4.0"
 description = "Check a change against your company's coding rules, with regex and AI, and suggest fixes."
 readme = "README.md"
 license = "Apache-2.0"
