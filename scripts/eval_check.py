@@ -1,4 +1,4 @@
-"""Run an evaluation headless with Claude Code and score it against the demo key.
+"""Run an evaluation headless in Claude Code or Codex and score it against the demo key.
 
 Usage:
     uv run python scripts/eval_check.py --mode baseline --runs 3 [--model ID]
@@ -9,9 +9,13 @@ Usage:
         --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --mode codetenet --rules-from DIR
         --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
+    uv run python scripts/eval_check.py --tool codex [--layered --extra-rules |
+        --rules-from DIR] --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N]
     uv run python scripts/eval_check.py --mode baseline --prepare-only
     uv run python scripts/eval_check.py --mode MODE --score-only [--out-dir DIR]
         [--baseline-dir DIR]
+    uv run python scripts/eval_check.py --tool codex --score-only [--layered
+        --extra-rules | --rules-from DIR] [--out-dir DIR]
 
 Baseline mode measures plain Claude Code without CodeTenet. For each run it
 builds the demo repository fresh with make_demo_repo.py, writes all the demo
@@ -64,8 +68,29 @@ IDs (make_demo_repo.py --rules-from), for example rules written by a skill. The
 files are read once, before the first build. The runs are scored against the
 same answer key.
 
-Each check run's run-N.json also records the Claude Code version, the number of
-AI batches the engine wrote, and the --rules-from folder (null without it).
+Each check run's run-N.json also records the tool, the Claude Code version, the
+number of AI batches the engine wrote, and the --rules-from folder (null
+without it).
+
+With --tool codex (default claude), the check runs in Codex instead, with the
+same demo builds, plain, layered or --rules-from, and the same scoring; the
+mode is codetenet, and the baseline mode and --baseline-dir are usage errors,
+because Codex runs have no baseline. The model is gpt-6.2-sol by default, and
+gpt-6.3-astra is the only other one allowed. Before the first run the plugin
+is installed fresh from the working tree into build/codex-home/, and each run
+is ``codex exec '$codetenet:check'`` with the command of codex_runs.py, in a
+repository under build/. After each run, ``git status --porcelain`` in the
+demo repository (and in the rules repository of the layered demo) is compared
+with its state before the run: the check changes no file, so any changed file
+fails the run and is named. A Codex run's run-N.json also records the Codex
+version, the SHA-256 of the installed check skill, the reasoning effort, the
+tokens of the main thread (from the turn.completed events) and of the
+sub-agents (from their session files), and the number of sub-agents started.
+The events, stderr, session files and final message are saved next to it as
+run-N.events.jsonl, run-N.stderr.txt, run-N.sessions/ and run-N.final.md. The
+scores are measured against Codex's targets: found, correct and agreement at
+least 95% on the plain demo, at least 90% with --layered --extra-rules, and
+found and correct at least 90% with --rules-from.
 
 --prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
 runs nothing. --score-only scores the run-N.json files already in --out-dir.
@@ -81,6 +106,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import codex_runs
 import make_demo_repo
 import score
 
@@ -92,6 +118,8 @@ RULES_DIR = ROOT / "demo" / "base" / ".codetenet" / "rules"
 PLUGIN_DIR = ROOT / "plugin"
 DEFAULT_OUT_DIR = ROOT / "build" / "eval"
 DEFAULT_MODEL = "claude-sonnet-5-5"
+CODEX_CHECK_PROMPT = "$codetenet:check"
+CODEX_SKILL = Path("codex-skills") / "check" / "SKILL.md"
 MEMORY_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 
 BASELINE_PROMPT = (
@@ -106,6 +134,7 @@ CHECK_TOOLS = ("Bash(codetenet *)", "Read", "Write", "Edit", "Glob", "Grep")
 LAYERED_TOOLS = (*CHECK_TOOLS, "Agent")
 TARGET_PCT = 95.0
 SCALE_TARGET_PCT = 90.0
+DESCRIBED_TARGET_PCT = 90.0
 RUN_REPORT_RE = re.compile(r"run-(\d+)\.json")
 
 FINDING_SCHEMA = {
@@ -309,8 +338,33 @@ def build_repo(args: argparse.Namespace) -> None:
 
 def run_once(index: int, args: argparse.Namespace) -> Path | None:
     """Run one evaluation; return its report's path, or None when it failed."""
-    repo = args.repo
     build_repo(args)
+    runner = run_codex if args.tool == "codex" else run_claude
+    report = runner(index, args)
+    if report is None:
+        return None
+    report_path = args.out_dir / f"run-{index}.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report_path
+
+
+def report_head(args: argparse.Namespace, date: str, duration: float) -> dict:
+    """The fields that begin every run's report."""
+    return {
+        "mode": args.mode,
+        "tool": args.tool,
+        "model": args.model,
+        "layered": args.layered,
+        "extra_rules": args.extra_rules,
+        "rules_from": None if args.rules_from is None else args.rules_from.as_posix(),
+        "date": date,
+        "duration_s": duration,
+    }
+
+
+def run_claude(index: int, args: argparse.Namespace) -> dict | None:
+    """Run ``claude -p`` once; return the run's report, or None when it failed."""
+    repo = args.repo
     debug_log = None
     if args.debug_logs:
         debug_log = (args.out_dir / f"run-{index}.debug.log").resolve()
@@ -346,23 +400,93 @@ def run_once(index: int, args: argparse.Namespace) -> Path | None:
         print(f"run {index}: can't read the findings ({error}); see {raw_path}")
         return None
     report = {
-        "mode": args.mode,
-        "model": args.model,
+        **report_head(args, date, duration),
         "claude_version": args.claude_version,
-        "layered": args.layered,
-        "extra_rules": args.extra_rules,
-        "rules_from": None if args.rules_from is None else args.rules_from.as_posix(),
-        "date": date,
-        "duration_s": duration,
         "cost_usd": message.get("total_cost_usd"),
         "num_turns": message.get("num_turns"),
         **body,
     }
-    report_path = args.out_dir / f"run-{index}.json"
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     cost, found = report["cost_usd"], len(report["findings"])
     print(f"run {index}: {found} findings, {duration} s, cost {cost} USD")
-    return report_path
+    return report
+
+
+def watched_repos(args: argparse.Namespace) -> list[Path]:
+    """The repositories a Codex run of the check could reach.
+
+    The demo repository, and the rules repository next to the layered demo.
+    """
+    repos = [args.repo]
+    if args.layered:
+        repos.append(args.repo.parent / make_demo_repo.RULES_REPO)
+    return repos
+
+
+def run_codex(index: int, args: argparse.Namespace) -> dict | None:
+    """Run ``codex exec`` once; return the run's report, or None when it failed.
+
+    A run fails when Codex fails, when it changed a file in a repository it
+    could reach (the check changes none), or when its report can't be read.
+    """
+    repo = args.repo
+    before = codex_runs.snapshot(watched_repos(args))
+    command = codex_runs.exec_command(CODEX_CHECK_PROMPT, args.model, repo, args.codex)
+    since, started = time.time(), time.monotonic()
+    date = datetime.now(UTC).isoformat(timespec="seconds")
+    print(f"run {index}: codex exec in {repo} with {args.model} ...", flush=True)
+    try:
+        result = codex_runs.run(command, repo, args.timeout_min * 60)
+    except subprocess.TimeoutExpired:
+        print(f"run {index}: timed out after {args.timeout_min} minutes")
+        return None
+    duration = round(time.monotonic() - started, 1)
+    events_path = args.out_dir / f"run-{index}.events.jsonl"
+    events_path.write_text(result.stdout, encoding="utf-8")
+    stderr_path = args.out_dir / f"run-{index}.stderr.txt"
+    stderr_path.write_text(result.stderr, encoding="utf-8")
+    if result.returncode != 0:
+        print(f"run {index}: codex exited {result.returncode}\n{result.stderr}")
+        return None
+    changed = codex_runs.changes_outside(before)
+    if changed:
+        print(f"run {index}: failed: the check changes no file, and the run changed:")
+        print("\n".join(f"  {path}" for path in changed))
+        return None
+    try:
+        events = codex_runs.read_events(result.stdout)
+        sessions = args.out_dir / f"run-{index}.sessions"
+        run = codex_runs.summarize(events, since, sessions)
+        body = collect_check_report(repo, args.out_dir, index)
+    except (ValueError, KeyError, OSError) as error:
+        print(f"run {index}: can't read the run ({error}); see {events_path}")
+        return None
+    final = args.out_dir / f"run-{index}.final.md"
+    final.write_text(codex_runs.final_message(events), encoding="utf-8")
+    report = {
+        **report_head(args, date, duration),
+        "codex_version": args.codex_version,
+        "skill_sha256": args.skill_sha256,
+        **run,
+        **body,
+    }
+    print(f"run {index}: {codex_summary(report)}")
+    return report
+
+
+def codex_summary(report: dict) -> str:
+    """One line on a Codex run: findings, time, sub-agents and tokens."""
+    main, subs = report["tokens"]["main"], report["tokens"]["subagents"]
+
+    def tokens(usage: dict) -> str:
+        sent, received = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
+        return f"{sent:,} in / {received:,} out"
+
+    return (
+        f"{len(report['findings'])} findings, {report['duration_s']} s, "
+        f"{report['batches']} batches, {report['subagents_started']} sub-agents "
+        f"({report['subagents_at_once']} at once); tokens: main {tokens(main)}, "
+        f"sub-agents {tokens(subs)}"
+    )
 
 
 def saved_reports(out_dir: Path) -> list[Path]:
@@ -460,21 +584,49 @@ def comparison(check: dict, baseline_dir: Path, model: str) -> str:
     return "\n".join(lines)
 
 
+def target_lines(results: list[tuple[str, float | None]], target_pct: float) -> str:
+    """Targets of ``target_pct`` and whether each value meets its own, as text."""
+    lines = ["Targets (averages over the runs; hard traps are not part of them):"]
+    for name, value in results:
+        met = value is not None and value >= target_pct
+        target = f"{name} >= {target_pct:g}%: {_cell(value)}"
+        lines.append(f"  {'met   ' if met else 'MISSED'}  {target}")
+    return "\n".join(lines)
+
+
 def scale_targets(check: dict) -> str:
     """The scale test's targets and whether the check's summary meets each one."""
     found, correct = check["average"]["found_pct"], check["average"]["correct_pct"]
-    agreement = check["agreement_pct"]
     results = [
         ("found", found),
         ("correct (findings on extra rules are wrong)", correct),
-        ("agreement", agreement),
+        ("agreement", check["agreement_pct"]),
     ]
-    lines = ["Targets (averages over the runs; hard traps are not part of them):"]
-    for name, value in results:
-        met = value is not None and value >= SCALE_TARGET_PCT
-        target = f"{name} >= {SCALE_TARGET_PCT:g}%: {_cell(value)}"
-        lines.append(f"  {'met   ' if met else 'MISSED'}  {target}")
-    return "\n".join(lines)
+    return target_lines(results, SCALE_TARGET_PCT)
+
+
+def codex_targets(check: dict, args: argparse.Namespace) -> str | None:
+    """Codex's targets for the demo of ``args``; None for the layered demo alone.
+
+    The plain demo: found, correct and agreement at least 95%. With
+    --rules-from: found and correct at least 90%. With --layered --extra-rules
+    the scale test's targets apply, as for Claude.
+    """
+    if args.extra_rules:
+        return scale_targets(check)
+    if args.layered:
+        return None
+    found, correct = check["average"]["found_pct"], check["average"]["correct_pct"]
+    if args.rules_from is not None:
+        return target_lines(
+            [("found", found), ("correct", correct)], DESCRIBED_TARGET_PCT
+        )
+    results = [
+        ("found", found),
+        ("correct", correct),
+        ("agreement", check["agreement_pct"]),
+    ]
+    return target_lines(results, TARGET_PCT)
 
 
 def print_scores(args: argparse.Namespace, reports: list[Path]) -> None:
@@ -489,7 +641,11 @@ def print_scores(args: argparse.Namespace, reports: list[Path]) -> None:
     if args.mode == "codetenet":
         dropped = [_dropped(path) for path in reports]
         print("dropped findings per run: " + "; ".join(dropped))
-        if args.extra_rules:
+        if args.tool == "codex":
+            targets = codex_targets(check, args)
+            if targets is not None:
+                print("\n" + targets)
+        elif args.extra_rules:
             print("\n" + scale_targets(check))
         elif args.baseline_dir is not None:
             print("\n" + comparison(check, args.baseline_dir, model))
@@ -506,9 +662,23 @@ def _dropped(path: Path) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mode", choices=["baseline", "codetenet"], default="baseline")
+    parser.add_argument(
+        "--tool",
+        choices=["claude", "codex"],
+        default="claude",
+        help="run the evaluation in Claude Code (default) or in Codex",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["baseline", "codetenet"],
+        help="default: baseline with claude, codetenet with codex",
+    )
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--model",
+        help=f"default: {DEFAULT_MODEL} with claude, {codex_runs.DEFAULT_MODEL} "
+        f"with codex, which takes only {' or '.join(codex_runs.MODELS)}",
+    )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--timeout-min", type=float, default=20.0)
@@ -532,6 +702,10 @@ def parse_args() -> argparse.Namespace:
         "place of the demo's rules that have the same IDs",
     )
     args = parser.parse_args()
+    if args.tool == "codex":
+        check_codex_args(parser, args)
+    args.mode = args.mode or "baseline"
+    args.model = args.model or DEFAULT_MODEL
     if args.layered and args.mode != "codetenet":
         parser.error("--layered needs --mode codetenet")
     if args.extra_rules and not args.layered:
@@ -544,7 +718,37 @@ def parse_args() -> argparse.Namespace:
     if args.repo is None:
         layered = make_demo_repo.LAYERED_OUT
         args.repo = layered if args.layered else make_demo_repo.DEFAULT_OUT
+    if args.tool == "codex" and not codex_runs.inside_build(args.repo):
+        parser.error(f"--tool codex runs only in a repository under {codex_runs.BUILD}")
     return args
+
+
+def check_codex_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Refuse what Codex runs don't have; set the mode and the model's default."""
+    if args.mode == "baseline" or args.baseline_dir is not None:
+        parser.error(
+            "--tool codex measures the check only (--mode codetenet): Codex runs "
+            "have no baseline, so --mode baseline and --baseline-dir are for Claude"
+        )
+    if args.debug_logs:
+        parser.error("--debug-logs is for Claude runs")
+    args.mode = "codetenet"
+    args.model = args.model or codex_runs.DEFAULT_MODEL
+    if args.model not in codex_runs.MODELS:
+        parser.error(f"--tool codex takes --model {' or '.join(codex_runs.MODELS)}")
+
+
+def start_tool(args: argparse.Namespace) -> None:
+    """Record the tool's version; for Codex, install the plugin fresh first."""
+    if args.tool == "claude":
+        args.claude_version = claude_version()
+        return
+    args.codex = codex_runs.codex_path()
+    args.codex_version = codex_runs.version(args.codex)
+    installed = codex_runs.install_plugin(args.codex)
+    args.skill_sha256 = codex_runs.sha256(installed / CODEX_SKILL)
+    print(f"Installed {codex_runs.PLUGIN} from the working tree in {installed}")
+    print(f"{args.codex_version}; {CODEX_SKILL.as_posix()} {args.skill_sha256}")
 
 
 def main() -> int:
@@ -558,7 +762,7 @@ def main() -> int:
     if args.score_only:
         reports = saved_reports(args.out_dir)
     else:
-        args.claude_version = claude_version()
+        start_tool(args)
         reports = []
         for index in range(1, args.runs + 1):
             report = run_once(index, args)
