@@ -10,7 +10,8 @@ Usage:
     uv run python scripts/eval_check.py --mode codetenet --rules-from DIR
         --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N] [--debug-logs]
     uv run python scripts/eval_check.py --tool codex [--layered --extra-rules |
-        --rules-from DIR] --runs 3 [--model ID] [--out-dir DIR] [--timeout-min N]
+        --rules-from DIR] --runs 3 [--first-run N] [--model ID] [--out-dir DIR]
+        [--timeout-min N]
     uv run python scripts/eval_check.py --mode baseline --prepare-only
     uv run python scripts/eval_check.py --mode MODE --score-only [--out-dir DIR]
         [--baseline-dir DIR]
@@ -96,6 +97,9 @@ at least 90% with --rules-from.
 
 --prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
 runs nothing. --score-only scores the run-N.json files already in --out-dir.
+--first-run N numbers this invocation's runs from N (default 1), so a round
+can go on in the same --out-dir, for example after a run that stopped; the
+whole round is then scored with --score-only.
 """
 
 import argparse
@@ -680,6 +684,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument(
+        "--first-run", type=int, default=1, help="the number of the first run"
+    )
+    parser.add_argument(
         "--model",
         help=f"default: {DEFAULT_MODEL} with claude, {codex_runs.DEFAULT_MODEL} "
         f"with codex, which takes only {' or '.join(codex_runs.MODELS)}",
@@ -707,6 +714,8 @@ def parse_args() -> argparse.Namespace:
         "place of the demo's rules that have the same IDs",
     )
     args = parser.parse_args()
+    if args.first_run < 1:
+        parser.error("--first-run takes a number from 1")
     if args.tool == "codex":
         check_codex_args(parser, args)
     args.mode = args.mode or "baseline"
@@ -769,7 +778,7 @@ def main() -> int:
     else:
         start_tool(args)
         reports = []
-        for index in range(1, args.runs + 1):
+        for index in range(args.first_run, args.first_run + args.runs):
             report = run_once(index, args)
             if report is None:
                 return 1
