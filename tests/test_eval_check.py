@@ -86,6 +86,16 @@ def test_rules_from_needs_the_plain_check():
         )
 
 
+def test_every_claude_command_runs_at_high_effort(scripts, monkeypatch):
+    _, eval_check = scripts
+    monkeypatch.setattr(eval_check, "claude_path", lambda: "claude")
+    repo = ROOT / "build" / "demo-repo"
+    for mode in ("baseline", "codetenet", "layered"):
+        command = eval_check.claude_command("claude-sonnet-5-5", repo, None, mode)
+        assert command[command.index("--effort") + 1] == "high"
+        assert command.count("--effort") == 1
+
+
 def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypatch):
     codex_runs, _ = scripts
     repo = ROOT / "build" / "demo-repo"

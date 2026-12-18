@@ -124,6 +124,8 @@ RULES_DIR = ROOT / "demo" / "base" / ".codetenet" / "rules"
 PLUGIN_DIR = ROOT / "plugin"
 DEFAULT_OUT_DIR = ROOT / "build" / "eval"
 DEFAULT_MODEL = "claude-sonnet-5-5"
+# Every headless Claude run reasons at high effort, never below.
+CLAUDE_EFFORT = "high"
 CODEX_CHECK_PROMPT = "$codetenet:check"
 CODEX_SKILL = Path("codex-skills") / "check" / "SKILL.md"
 MEMORY_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
@@ -256,7 +258,7 @@ def claude_command(
         command = [claude, "-p", BASELINE_PROMPT]
         command += ["--json-schema", json.dumps(FINDING_SCHEMA)]
         tools = ALLOWED_TOOLS
-    command += ["--model", model, "--output-format", "json"]
+    command += ["--model", model, "--effort", CLAUDE_EFFORT, "--output-format", "json"]
     command += ["--settings", json.dumps(settings)]
     command += ["--permission-mode", "acceptEdits", "--no-session-persistence"]
     if debug_log is not None:
