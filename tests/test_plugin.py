@@ -35,7 +35,7 @@ PINNED_SKILLS = {
         "eff5f2aa9f37bb7043e862e6076e65aedcb64e188140dbda1a354937e8f5069e"
     ),
     "propose-rules/repository.md": (
-        "b7c99b6d89d82602af4b53f7dff9ba679c6c1a951590294f40eb1148f4a1dffd"
+        "e26262f57edb87177a05bb44de94a3f6c3323c6e5278e909a360a4ec2f475f9f"
     ),
     "propose-rules/rule-set.md": (
         "2b4cfb2100c376a7deff8b4c537835618d524c18f020589d092eaf224ff78783"
