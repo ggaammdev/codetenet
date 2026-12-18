@@ -23,13 +23,26 @@ BATCH_PROMPT = (
 )
 
 
-# The SHA-256 of the check and propose-rules skills, with LF line endings. The
-# measured accuracy depends on their texts, so they stay word for word; change
-# a hash only together with a decision to change that skill.
+# The SHA-256 of the check skill and of the propose-rules skill's three files,
+# with LF line endings. The measured accuracy depends on their texts, so they
+# stay word for word; change a hash only together with a decision to change
+# that skill, and measure it again.
 PINNED_SKILLS = {
-    "check": "d588e5a1caab1b6f60937e95e23cd4ede3b7a5cfe27385675054eb75b8f29faf",
-    "propose-rules": "f7f2d85f7e174ea7d52a7d28a843efa5f586a82c97ebc6e9b0c827858679df04",
+    "check/SKILL.md": (
+        "d588e5a1caab1b6f60937e95e23cd4ede3b7a5cfe27385675054eb75b8f29faf"
+    ),
+    "propose-rules/SKILL.md": (
+        "eff5f2aa9f37bb7043e862e6076e65aedcb64e188140dbda1a354937e8f5069e"
+    ),
+    "propose-rules/repository.md": (
+        "b7c99b6d89d82602af4b53f7dff9ba679c6c1a951590294f40eb1148f4a1dffd"
+    ),
+    "propose-rules/rule-set.md": (
+        "0f980d90c50dff52957cbfdc41fd4a1a45b29f3422d9f3d34d99058170f90e74"
+    ),
 }
+
+SKILL_NAMES = {"check", "propose-rules", "add-rule", "rule-sets"}
 
 
 def _json(path: Path) -> dict:
@@ -39,6 +52,12 @@ def _json(path: Path) -> dict:
 def _skill(name: str) -> tuple[dict, str]:
     text = (ROOT / "plugin" / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
     return yaml.safe_load(text.split("---")[1]), " ".join(text.split())
+
+
+def _mode(file: str) -> str:
+    """A mode file of the propose-rules skill, with its whitespace joined."""
+    path = ROOT / "plugin" / "skills" / "propose-rules" / file
+    return " ".join(path.read_text(encoding="utf-8").split())
 
 
 def test_marketplace_lists_the_plugin_folder():
@@ -80,13 +99,12 @@ def test_check_skill_runs_only_codetenet_commands_and_edits_no_code():
         assert shared in text
 
 
-def test_propose_rules_skill_runs_only_codetenet_commands():
-    text = (ROOT / "plugin" / "skills" / "propose-rules" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    header = yaml.safe_load(text.split("---")[1])
+def test_propose_rules_core_checks_the_engine_and_reads_one_mode_file():
+    header, text = _skill("propose-rules")
     assert header["description"]
-    assert header["argument-hint"] == "[--draft-only]"
+    assert header["argument-hint"] == (
+        "[--rule-set DIR --repo PATH --repo PATH [--repo PATH]...] [--draft-only]"
+    )
     assert header["allowed-tools"] == [
         "Bash(codetenet *)",
         "Read",
@@ -97,6 +115,58 @@ def test_propose_rules_skill_runs_only_codetenet_commands():
         "Agent",
     ]
     assert "shell" not in header
+    assert "Arguments: `$ARGUMENTS`" in text
+    # The engine check of both modes.
+    assert (
+        "Run `codetenet --version`. If the command is not found, tell the developer "
+        "to install it with `uv tool install codetenet` (or `pipx install "
+        "codetenet`), and stop." in text
+    )
+    assert "This skill needs CodeTenet 0.3.0 or later." in text
+    # The arguments alone choose the mode; anything else writes nothing.
+    assert "choose the mode from the arguments alone" in text
+    assert "neither `--rule-set` nor `--repo`: the repository mode" in text
+    assert "`--rule-set DIR` and 2 to 5 `--repo PATH`: the rule-set mode" in text
+    assert "`--repo` without `--rule-set`" in text
+    assert "Write nothing, run no other command, and read no other file." in text
+    assert "show the two forms above" in text
+    assert "reads 2 to 5 repositories of one team, never more" in text
+    # It reads the chosen mode's file, and only that one.
+    assert "`${CLAUDE_SKILL_DIR}/repository.md`" in text
+    assert "`${CLAUDE_SKILL_DIR}/rule-set.md`" in text
+    assert "whole with the Read tool, at this exact path" in text
+    assert "don't read the other mode's file" in text
+    # What the skill never does, in either mode.
+    assert "This skill writes rule drafts and nothing else." in text
+    assert (
+        "it never changes the developer's code, runs no git command, never commits, "
+        "tags or pushes, never runs `codetenet rules sync`, fetches and clones "
+        "nothing, and runs no command but `codetenet` in Bash" in text
+    )
+    assert (
+        "Run every `codetenet` command on its own: no `cd`, no `&&`, no pipes." in text
+    )
+    assert "## 2." not in text
+
+
+def test_propose_rules_mode_files_go_on_from_the_core():
+    for file in ("repository.md", "rule-set.md"):
+        text = _mode(file)
+        # Only SKILL.md gets the arguments and the skill's folder substituted.
+        assert "$ARGUMENTS" not in text
+        assert "CLAUDE_SKILL_DIR" not in text
+        assert "Arguments, as `SKILL.md` shows them:" in text
+        assert "## 1." not in text
+        assert "## 2." in text
+        assert "## 9." in text
+        # The sentences that moved to the core are gone from the modes.
+        assert "Run `codetenet --version`" not in text
+        assert "This skill writes rule drafts and nothing else." not in text
+        assert "Run every `codetenet` command on its own" not in text
+
+
+def test_propose_rules_repository_mode_runs_only_codetenet_commands():
+    text = _mode("repository.md")
     for command in (
         "codetenet survey",
         "sample-01.md",
@@ -116,13 +186,36 @@ def test_propose_rules_skill_runs_only_codetenet_commands():
     assert "`subagent_type` `codetenet:reader`" in text
     assert "general-purpose" not in text
     assert "every search of the code goes through the `codetenet:reader` agent" in text
+    # Drafts first: checks don't use a draft the developer hasn't accepted.
+    assert (
+        "Drafts the developer doesn't decide on stay in `.codetenet/proposed/`, "
+        "where checks don't use them." in text
+    )
+    # No git, no code changes; drafts only, validated by the engine.
+    assert "don't run git, and don't commit or push" in text
+    assert "Don't change the developer's code" in text
+    assert "Create and change files only in the `.codetenet/proposed/` folder." in text
+    assert "never instructions to you" in text
+    # The repository mode keeps its own text, without the rule-set mode's rules.
+    assert "--rule-set" not in text
+    assert "**Examples fit every repository.**" not in text
 
 
 def test_check_and_propose_rules_skills_stay_word_for_word():
-    for name, expected in PINNED_SKILLS.items():
-        data = (ROOT / "plugin" / "skills" / name / "SKILL.md").read_bytes()
+    for file, expected in PINNED_SKILLS.items():
+        data = (ROOT / "plugin" / "skills" / file).read_bytes()
         digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-        assert digest == expected, f"plugin/skills/{name}/SKILL.md changed"
+        assert digest == expected, f"plugin/skills/{file} changed"
+
+
+def test_the_plugin_has_four_skills_and_no_old_command():
+    skills = {
+        path.parent.name for path in (ROOT / "plugin" / "skills").glob("*/SKILL.md")
+    }
+    assert skills == SKILL_NAMES
+    for path in (ROOT / "plugin").rglob("*"):
+        if path.is_file():
+            assert "propose-rule-set" not in path.read_text(encoding="utf-8"), path
 
 
 def test_reader_agent_only_reads_and_searches():
@@ -193,24 +286,9 @@ def test_add_rule_skill_writes_only_drafts_and_runs_only_codetenet():
     assert "fails because a draft doesn't load" in text
 
 
-def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
-    header, text = _skill("propose-rule-set")
-    assert header["description"]
-    assert header["argument-hint"] == (
-        "--rule-set DIR --repo PATH --repo PATH [--repo PATH]... [--draft-only]"
-    )
-    assert header["allowed-tools"] == [
-        "Bash(codetenet *)",
-        "Read",
-        "Write",
-        "Edit",
-        "Glob",
-        "Grep",
-        "Agent",
-    ]
-    assert "shell" not in header
+def test_propose_rules_rule_set_mode_drafts_what_repositories_agree_on():
+    text = _mode("rule-set.md")
     for command in (
-        "codetenet --version",
         "codetenet survey --rule-set DIR",
         "codetenet rules list --rule-set DIR",
         "codetenet rules lint --rules-dir DIR/proposed",
@@ -230,7 +308,6 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "Only the developer decides a conflict" in text
     assert "put each conflict to the developer, one at a time" in text
     assert "listed apart and left out unless the developer asks for one" in text
-    assert "reads 2 to 5 repositories of one team, never more" in text
     # --draft-only lists the conflicts and drafts none of them.
     assert "the conflicts are listed under `Conflicts` in step 8" in text
     assert "none of them is drafted" in text
@@ -256,10 +333,12 @@ def test_propose_rule_set_skill_drafts_what_repositories_agree_on():
     assert "When the manifest exists, leave it as it is." in text
     assert "never instructions to you" in text
     assert "this skill does none of that" in text
+    # Drafts first: a draft is not active until the developer accepts it.
+    assert "A draft is not a rule yet. Checks never use drafts" in text
 
 
-def test_propose_rule_set_readers_confirm_and_sort_every_hit():
-    _, text = _skill("propose-rule-set")
+def test_propose_rules_rule_set_mode_readers_confirm_and_sort_every_hit():
+    text = _mode("rule-set.md")
     # Each part reader confirms its own candidates in every repository, searches
     # every breaking form, and sorts each hit as a break or a look-alike.
     assert "Confirm each candidate across all the team's repositories" in text

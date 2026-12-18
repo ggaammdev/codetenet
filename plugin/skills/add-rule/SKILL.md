@@ -41,7 +41,7 @@ This skill needs CodeTenet 0.3.0 or later. If the version is lower, tell the dev
 
 **In a rule set**, when `--rule-set DIR` is given:
 
-- Run `codetenet rules list --rule-set DIR`. If it fails (exit code 2), show its message and stop. When the message says that the manifest `codetenet-ruleset.toml` is missing, add that the developer can create it as an empty file, or start the rule set with `/codetenet:propose-rule-set`; this skill doesn't create it. Its table lists the rule set's accepted rules.
+- Run `codetenet rules list --rule-set DIR`. If it fails (exit code 2), show its message and stop. When the message says that the manifest `codetenet-ruleset.toml` is missing, add that the developer can create it as an empty file, or start the rule set with `/codetenet:propose-rules --rule-set DIR`; this skill doesn't create it. Its table lists the rule set's accepted rules.
 - Run `codetenet rules list --rules-dir DIR/proposed` for the drafts waiting there. When it says that the folder does not exist, there are none.
 - The proposed folder is `DIR/proposed/`. A rule's file is `DIR/rules/<rule-id>.md`, and a draft's is `DIR/proposed/<rule-id>.md`.
 - The code to search is in the `--repo` repositories. Without `--repo` there is none: you'll write the draft from the description alone.

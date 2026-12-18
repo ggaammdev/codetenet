@@ -142,7 +142,7 @@ An exception needs:
 
 `DIR` is the rule set's folder that the developer names, relative to the current folder: the folder that holds `codetenet-ruleset.toml` and `rules/`. When they name none, ask which one, and wait.
 
-1. Run `codetenet rules list --rule-set DIR`: it lists the rule set's rules, with `(locked)` after the locked ones. If it fails, show its message and stop. When the message says that the manifest is missing, add that the developer can create it as an empty file, or start the rule set with `/codetenet:propose-rule-set`; this skill doesn't create it.
+1. Run `codetenet rules list --rule-set DIR`: it lists the rule set's rules, with `(locked)` after the locked ones. If it fails, show its message and stop. When the message says that the manifest is missing, add that the developer can create it as an empty file, or start the rule set with `/codetenet:propose-rules --rule-set DIR`; this skill doesn't create it.
 2. Read `DIR/codetenet-ruleset.toml`. It has no tables, only settings such as:
 
    ```toml

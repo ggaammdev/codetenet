@@ -195,7 +195,7 @@ def _rule_set_place(folder: Path) -> DraftPlace:
         option=f" --rule-set {given}",
         draft_hint=(
             f"Draft some with /codetenet:add-rule --rule-set {given} or "
-            f"/codetenet:propose-rule-set --rule-set {given} in Claude Code."
+            f"/codetenet:propose-rules --rule-set {given} in Claude Code."
         ),
     )
     if not place.proposed.is_dir():

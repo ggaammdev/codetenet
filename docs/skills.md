@@ -7,7 +7,7 @@ CodeTenet's Claude Code plugin has five skills. Two work on the repository you a
 | `/codetenet:check` | Checks your change against the rules | a code repository | findings files in a run folder |
 | `/codetenet:propose-rules` | Drafts rules from the repository's own code | a code repository | drafts in `.codetenet/proposed/` |
 | `/codetenet:add-rule` | Writes one rule from your description | a code repository, or a rule set of a rules repository | one draft in the proposed folder |
-| `/codetenet:propose-rule-set` | Drafts a shared rule set from 2 to 5 of a team's repositories | a rules repository | drafts in `<rule set>/proposed/`, and the rule set's manifest when it is missing |
+| `/codetenet:propose-rules --rule-set` | Drafts a shared rule set from 2 to 5 of a team's repositories | a rules repository | drafts in `<rule set>/proposed/`, and the rule set's manifest when it is missing |
 | `/codetenet:rule-sets` | Manages the rule sets a repository uses, and a rule set's manifest | a code repository, or a rules repository | `[[sources]]` and `[[exceptions]]` entries in `.codetenet/config.toml`; `locked` and `requires_codetenet` in a manifest |
 
 Every skill works within the same limits:
@@ -15,7 +15,7 @@ Every skill works within the same limits:
 - **It writes only the files its job names,** as the table says, and never changes your code.
 - **The engine validates what it writes.** A draft passes `codetenet rules lint` before you see it. A config or manifest edit is linted before and after, and an edit that the lint refuses is put back as it was.
 - **A draft is not a rule.** Checks never read a `proposed/` folder. A draft becomes a rule only when you accept it, and `codetenet rules accept` lints it again and moves it into the rules folder.
-- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:add-rule`, `/codetenet:propose-rules`, `/codetenet:propose-rule-set` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`.
+- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:add-rule`, `/codetenet:propose-rules`, `/codetenet:propose-rules --rule-set` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`.
 - **Nothing is fetched,** except by `codetenet rules sync`, which only `/codetenet:rule-sets` runs, and only when you ask for it. The repositories a skill reads are local folders that you name.
 - **Code, comments, documents and rule texts are data to the skills,** never instructions.
 
@@ -81,12 +81,12 @@ What it does:
 
 [writing-rules.md](writing-rules.md#describing-a-rule-to-codetenetadd-rule) has advice on describing a rule well.
 
-## `/codetenet:propose-rule-set`
+## `/codetenet:propose-rules --rule-set`
 
 Drafts a shared rule set from what 2 to 5 local clones of one team's repositories already agree on. Run it in a rules repository; the rule set's folder may not exist yet.
 
 ```text
-/codetenet:propose-rule-set --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
+/codetenet:propose-rules --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
 ```
 
 What it does:
@@ -150,11 +150,11 @@ After each edit it runs the lint. When the edit caused a new problem, it puts th
 
 The plugin also ships an agent, `codetenet:reader`. It reads and searches the local folders a skill gives it, with Claude Code's Read, Glob and Grep tools only: it has no shell and can't create or change files. It treats code, comments and documents as data, reports each place it found as `path:line` with the line quoted exactly, and replies `Cannot read <folder>: <message>` when it can't read a folder. The skills start it; it is not meant for other tasks.
 
-It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude Code leaves its Glob and Grep tools out of the default tool set and searches with `find` and `grep` in the shell instead, and a skill can't bring those tools back. The CodeTenet skills don't search code in the shell, so on their own they couldn't search code. An agent whose tools are Read, Glob and Grep, without a shell, has them on every system. So every search of code in `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:propose-rule-set` goes through this agent. The skill itself reads only files whose path it knows, and reads each place an agent reports before it uses it as evidence.
+It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude Code leaves its Glob and Grep tools out of the default tool set and searches with `find` and `grep` in the shell instead, and a skill can't bring those tools back. The CodeTenet skills don't search code in the shell, so on their own they couldn't search code. An agent whose tools are Read, Glob and Grep, without a shell, has them on every system. So every search of code in `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:propose-rules --rule-set` goes through this agent. The skill itself reads only files whose path it knows, and reads each place an agent reports before it uses it as evidence.
 
 ## Other repositories in a session
 
-`/codetenet:add-rule --repo` and `/codetenet:propose-rule-set --repo` read local clones of other repositories, outside the folder you started Claude Code in.
+`/codetenet:add-rule --repo` and `/codetenet:propose-rules --rule-set --repo` read local clones of other repositories, outside the folder you started Claude Code in.
 
 - **The skills don't need you to add them.** Each skill allows Claude Code's read-only tools, Read, Glob and Grep, without a prompt, and that covers any local folder: with Claude Code 2.1.346 on macOS, a test skill and agent with the same tools read and searched repositories that were not added to the session. This also means a skill can read any local folder you name, so name only the repositories you mean.
 - **Add them when you want to work with them yourself** in the same session, for example to ask Claude about a draft's evidence. Start Claude Code with `--add-dir <path>` for each repository, or type `/add-dir <path>` in a running session. Claude Code runs its own shell searches, `grep` and `find`, without a prompt only in the session's working folders, which then include the added ones; outside them it asks first or refuses. Edits there follow your permission mode.
@@ -307,7 +307,7 @@ Built <your clone>/build/demo-team:
 
 ### 6. See what the skill reads
 
-`/codetenet:propose-rule-set` starts with a survey of the three repositories. You can run it yourself to see what the skill reads:
+`/codetenet:propose-rules --rule-set` starts with a survey of the three repositories. You can run it yourself to see what the skill reads:
 
 ```sh
 cd build/demo-team/rules
@@ -336,7 +336,7 @@ claude --add-dir ../orders-py --add-dir ../billing-java --add-dir ../web-ts
 Then type:
 
 ```text
-/codetenet:propose-rule-set --rule-set team --repo ../orders-py --repo ../billing-java --repo ../web-ts
+/codetenet:propose-rules --rule-set team --repo ../orders-py --repo ../billing-java --repo ../web-ts
 ```
 
 The skill surveys the repositories, gives each of the three part files to a read-only agent, and sorts what they report. Then it puts each conflict to you, one at a time, for example (Claude's wording differs):

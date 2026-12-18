@@ -95,6 +95,14 @@ def test_accept_and_reject_need_the_manifest(rules_repo, capsys):
     assert tree(bare) == before
 
 
+def test_accept_without_drafts_names_the_skills_that_draft_them(rules_repo, capsys):
+    assert main(["rules", "accept", "--rule-set", "team", "--all"]) == 2
+    assert (
+        "Draft some with /codetenet:add-rule --rule-set team or "
+        "/codetenet:propose-rules --rule-set team in Claude Code."
+    ) in capsys.readouterr().err
+
+
 def test_reject_deletes_drafts(rules_repo, capsys):
     proposed = rules_repo / "team" / "proposed"
     write_rule(proposed, "python/no-print", NO_MATCH)
