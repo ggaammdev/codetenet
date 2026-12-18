@@ -38,7 +38,7 @@ PINNED_SKILLS = {
         "b7c99b6d89d82602af4b53f7dff9ba679c6c1a951590294f40eb1148f4a1dffd"
     ),
     "propose-rules/rule-set.md": (
-        "0f980d90c50dff52957cbfdc41fd4a1a45b29f3422d9f3d34d99058170f90e74"
+        "2b4cfb2100c376a7deff8b4c537835618d524c18f020589d092eaf224ff78783"
     ),
 }
 
