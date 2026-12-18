@@ -16,7 +16,7 @@ Report a security vulnerability privately, never in an issue: see [SECURITY.md](
 
 For anything larger than a small fix, open an issue first, so we can agree on the approach before you write it.
 
-[docs/dev.md](docs/dev.md) explains the setup with uv and how to try the plugin from your working copy. Run its [checks](docs/dev.md#checks) before you open a pull request. CI runs them on Linux, macOS and Windows for pushes to this repository's own branches, not for pull requests from forks, so run them yourself:
+[docs/dev.md](docs/dev.md) explains the setup with uv and how to try the plugin from your working copy. Run its [checks](docs/dev.md#checks) before you open a pull request. CI runs them for pushes to this repository's own branches (on Linux; the tests also on macOS and Windows on `main`), not for pull requests from forks, so run them yourself:
 
 ```sh
 uv run ruff check .

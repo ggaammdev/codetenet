@@ -110,7 +110,7 @@ Each service repository holds its service of `demo/base/` under the same path as
 
 ## Checks
 
-Run these before every commit. CI runs the same checks on Linux, macOS and Windows.
+Run these before every commit. CI runs the same checks on Linux for every branch, and on `main` also runs the tests on macOS and Windows.
 
 ```sh
 uv run ruff check .                          # lint, including the architecture rules

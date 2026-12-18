@@ -7,13 +7,21 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+# A newer push to the same branch cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Work branches: Linux only. main: also macOS and Windows. The
+        # release workflow smoke-tests the built package on all three too.
+        os: ${{ github.ref == 'refs/heads/main' && fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,13 +31,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run lint-imports
-      - run: uv run python scripts/check_module_length.py
+      # The linters and the self-check give the same answer on every
+      # system, so they run on Linux only; the tests run everywhere.
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run ruff check .
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run ruff format --check .
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run lint-imports
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run python scripts/check_module_length.py
       # CodeTenet checks itself with its own rules in .codetenet/rules/:
       # the rule files must be valid, and the pushed commit must break no
       # regex rule (AI rules need Claude Code; see docs/dev.md).
-      - run: uv run codetenet rules lint
-      - run: uv run codetenet check --base HEAD~1
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run codetenet rules lint
+      - if: matrix.os == 'ubuntu-latest'
+        run: uv run codetenet check --base HEAD~1
       - run: uv run pytest
