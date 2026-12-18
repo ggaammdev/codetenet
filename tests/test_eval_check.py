@@ -96,6 +96,8 @@ def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypat
         "$codetenet:check",
         "-m",
         "gpt-6.2-sol",
+        "-c",
+        'model_reasoning_effort="high"',
         "--sandbox",
         "workspace-write",
         "--json",
@@ -106,6 +108,10 @@ def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypat
     ]
     assert not [part for part in command if "danger-full-access" in part]
     assert not [part for part in command if part.startswith("--dangerously-")]
+    # Every run sets the reasoning effort, and never to Codex's default low.
+    efforts = [part for part in command if "reasoning_effort" in part]
+    assert efforts == ['model_reasoning_effort="high"']
+    assert not [part for part in command[:-1] if "low" in part]  # all but the path
     calls = []
     monkeypatch.setattr(
         codex_runs.subprocess, "run", lambda *a, **kw: calls.append((a, kw))
@@ -204,11 +210,24 @@ def test_a_runs_tokens_and_sub_agents_come_from_events_and_sessions(scripts, tmp
     day = tmp_path / "sessions" / "2026" / "12" / "18"
     day.mkdir(parents=True)
 
-    def session(name, parent, start, end, tokens):
+    def session(name, parent, minutes, tokens, effort="high"):
+        start, end = (f"2026-12-18T10:{minute:02}:00Z" for minute in minutes)
         source = {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}
+        # A sub-agent's file starts with its parent's history, whose turn
+        # ran at the parent's effort; its own turn comes after it.
+        parent_turn = {"turn_id": f"{parent}-turn", "effort": "xhigh"}
+        own_turn = {"turn_id": f"{name}-turn", "model": "gpt-6.2-sol"}
+        usage_record = {"thread_id": name, "turn_id": f"{name}-turn"}
         records = [
             {"timestamp": start, "type": "session_meta", "payload": {"id": name}},
             {"timestamp": start, "type": "session_meta", "payload": {"id": parent}},
+            {"timestamp": start, "type": "turn_context", "payload": parent_turn},
+            {
+                "timestamp": start,
+                "type": "turn_context",
+                "payload": {**own_turn, "effort": effort},
+            },
+            {"timestamp": end, "type": "token_usage_record", "payload": usage_record},
             {
                 "timestamp": end,
                 "type": "event_msg",
@@ -222,15 +241,24 @@ def test_a_runs_tokens_and_sub_agents_come_from_events_and_sessions(scripts, tmp
         lines = "\n".join(json.dumps(record) for record in records)
         (day / f"rollout-{name}.jsonl").write_text(lines + "\n", encoding="utf-8")
 
-    session("main", None, "2026-12-18T10:00:00Z", "2026-12-18T10:05:00Z", usage)
-    a_tokens = {"input_tokens": 10, "output_tokens": 1}
-    session("a", "main", "2026-12-18T10:01:00Z", "2026-12-18T10:03:00Z", a_tokens)
-    session("b", "main", "2026-12-18T10:02:00Z", "2026-12-18T10:04:00Z", a_tokens)
-    session("other", "elsewhere", "2026-12-18T10:02:00Z", "2026-12-18T10:04:00Z", {})
+    session("main", None, (0, 5), usage)
+    a_tokens = {"input_tokens": 10, "output_tokens": 1, "reasoning_output_tokens": 4}
+    b_tokens = {"input_tokens": 10, "output_tokens": 1}
+    session("a", "main", (1, 3), a_tokens)
+    session("b", "main", (2, 4), b_tokens, "low")
+    session("other", "elsewhere", (2, 4), {})
     run = codex_runs.summarize(events, 0, sessions_dir=tmp_path / "sessions")
     assert run["tokens"] == {
         "main": usage,
-        "subagents": {"input_tokens": 20, "output_tokens": 2},
+        "subagents": {
+            "input_tokens": 20,
+            "output_tokens": 2,
+            "reasoning_output_tokens": 4,
+        },
     }
     assert run["subagents_started"] == run["subagent_sessions"] == 2
     assert run["subagents_at_once"] == 2
+    # Each thread's effort is that of its own turns, not its parent's history.
+    assert run["requested_effort"] == "high"
+    assert run["efforts"] == {"main": ["high"], "subagents": ["high", "low"]}
+    assert run["reasoning_tokens"] == {"main": 0, "subagents": [4, 0]}

@@ -78,19 +78,21 @@ mode is codetenet, and the baseline mode and --baseline-dir are usage errors,
 because Codex runs have no baseline. The model is gpt-6.2-sol by default, and
 gpt-6.3-astra is the only other one allowed. Before the first run the plugin
 is installed fresh from the working tree into build/codex-home/, and each run
-is ``codex exec '$codetenet:check'`` with the command of codex_runs.py, in a
-repository under build/. After each run, ``git status --porcelain`` in the
-demo repository (and in the rules repository of the layered demo) is compared
-with its state before the run: the check changes no file, so any changed file
-fails the run and is named. A Codex run's run-N.json also records the Codex
-version, the SHA-256 of the installed check skill, the reasoning effort, the
-tokens of the main thread (from the turn.completed events) and of the
-sub-agents (from their session files), and the number of sub-agents started.
-The events, stderr, session files and final message are saved next to it as
-run-N.events.jsonl, run-N.stderr.txt, run-N.sessions/ and run-N.final.md. The
-scores are measured against Codex's targets: found, correct and agreement at
-least 95% on the plain demo, at least 90% with --layered --extra-rules, and
-found and correct at least 90% with --rules-from.
+is ``codex exec '$codetenet:check'`` with the command of codex_runs.py, at
+reasoning effort high, in a repository under build/. After each run, ``git
+status --porcelain`` in the demo repository (and in the rules repository of
+the layered demo) is compared with its state before the run: the check
+changes no file, so any changed file fails the run and is named. A Codex run's
+run-N.json also records the Codex version, the SHA-256 of the installed check
+skill, the reasoning effort asked for and the one the main thread and each
+sub-agent ran at, the tokens of the main thread (from the turn.completed
+events) and of the sub-agents (from their session files), the reasoning tokens
+of each, and the number of sub-agents started. The events, stderr, session
+files and final message are saved next to it as run-N.events.jsonl,
+run-N.stderr.txt, run-N.sessions/ and run-N.final.md. The scores are measured
+against Codex's targets: found, correct and agreement at least 95% on the
+plain demo, at least 90% with --layered --extra-rules, and found and correct
+at least 90% with --rules-from.
 
 --prepare-only builds the repository (with its CLAUDE.md in baseline mode) and
 runs nothing. --score-only scores the run-N.json files already in --out-dir.
@@ -481,11 +483,14 @@ def codex_summary(report: dict) -> str:
         sent, received = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
         return f"{sent:,} in / {received:,} out"
 
+    efforts, reasoning = report["efforts"], report["reasoning_tokens"]
     return (
         f"{len(report['findings'])} findings, {report['duration_s']} s, "
         f"{report['batches']} batches, {report['subagents_started']} sub-agents "
         f"({report['subagents_at_once']} at once); tokens: main {tokens(main)}, "
-        f"sub-agents {tokens(subs)}"
+        f"sub-agents {tokens(subs)}; effort: main {', '.join(efforts['main'])}, "
+        f"sub-agents {'; '.join(efforts['subagents']) or 'none'}; reasoning "
+        f"tokens: main {reasoning['main']:,}, sub-agents {reasoning['subagents']}"
     )
 
 

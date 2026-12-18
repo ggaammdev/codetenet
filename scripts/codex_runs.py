@@ -3,14 +3,18 @@
 eval_check.py --tool codex runs the check with these helpers. Other evaluation
 scripts can import them too (``import codex_runs``, with scripts/ on the path).
 
-The command is ``codex exec '<prompt>' -m MODEL --sandbox workspace-write
---json --disable apps -C REPO``, run with stdin closed in an environment that
-holds only HOME, PATH and CODEX_HOME. CODEX_HOME is build/codex-home/, the
-project's own Codex home with the sign-in for these runs, so a developer's own
-Codex setup is neither measured nor changed. ``--disable apps`` keeps the
-account's app tools out of the run. Only the models in MODELS can be run, and
-only in a repository under build/. Nothing here switches the sandbox, the
-approvals or the network off, and nothing reads the home's auth.json.
+The command is ``codex exec '<prompt>' -m MODEL -c
+model_reasoning_effort="high" --sandbox workspace-write --json --disable apps
+-C REPO``, run with stdin closed in an environment that holds only HOME, PATH
+and CODEX_HOME. Every run sets the reasoning effort to REASONING_EFFORT,
+``high``, never Codex's default ``low``; codex exec has no flag of its own for
+it, and its sub-agents inherit the main thread's effort. CODEX_HOME is
+build/codex-home/, the project's own Codex home with the sign-in for these
+runs, so a developer's own Codex setup is neither measured nor changed.
+``--disable apps`` keeps the account's app tools out of the run. Only the
+models in MODELS can be run, and only in a repository under build/. Nothing
+here switches the sandbox, the approvals or the network off, and nothing reads
+the home's auth.json.
 
 install_plugin installs the plugin fresh from the working tree before a round
 of runs (the marketplace ``codetenet`` is this project's root), and checks that
@@ -26,7 +30,10 @@ summarize reads what a run did from its events (``--json``) and its session
 files under build/codex-home/sessions/: the main thread's tokens are in the
 turn.completed events, each sub-agent's in its own session file (the last
 token_count), and a started sub-agent is a completed ``collab_tool_call`` item
-of the tool ``spawn_agent``. The runs therefore keep their session files (no
+of the tool ``spawn_agent``. The effort each thread actually ran at is read from
+the turn_context records of its own turns (a sub-agent's file starts with a copy
+of its parent's history, whose turns are not its own), and its reasoning tokens
+from its tokens. The runs therefore keep their session files (no
 ``--ephemeral``).
 """
 
@@ -49,6 +56,7 @@ PLUGIN_DIR = ROOT / "plugin"
 PLUGIN = "codetenet@codetenet"
 MODELS = ("gpt-6.2-sol", "gpt-6.3-astra")
 DEFAULT_MODEL = MODELS[0]
+REASONING_EFFORT = "high"
 INSTALLED_ROOT = "Installed plugin root:"
 ACCOUNT_PLUGINS = "openai-curated"
 SKIPPED_NAMES = {".DS_Store"}
@@ -97,6 +105,8 @@ def exec_command(
         prompt,
         "-m",
         model,
+        "-c",
+        f'model_reasoning_effort="{REASONING_EFFORT}"',
         "--sandbox",
         "workspace-write",
         "--json",
@@ -329,6 +339,23 @@ class Session:
     efforts: set[str] = field(default_factory=set)
     skills: set[str] = field(default_factory=set)
     tool_inputs: list[str] = field(default_factory=list)
+    turn_efforts: dict[str, str] = field(default_factory=dict)
+    own_turns: set[str] = field(default_factory=set)
+    settings_efforts: set[str] = field(default_factory=set)
+
+    def ran_at(self) -> list[str]:
+        """The efforts the thread's own turns ran at, from their turn_context.
+
+        Codex leaves the effort out of the main thread's turn_context and
+        settings when it runs at the model's default; then the effort is the
+        one its configuration_update names.
+        """
+        found = {self.turn_efforts[t] for t in self.own_turns if t in self.turn_efforts}
+        return sorted(found or self.settings_efforts or self.efforts)
+
+    def reasoning_tokens(self) -> int:
+        """The thread's reasoning output tokens, from its last token_count."""
+        return int(self.tokens.get("reasoning_output_tokens", 0))
 
 
 def _parent(meta: dict) -> str | None:
@@ -356,6 +383,45 @@ def _read_response_item(payload: dict, session: Session) -> None:
                 session.skills.add(text.split("<name>", 1)[1].split("</name>", 1)[0])
 
 
+def _read_turn_context(payload: dict, session: Session) -> None:
+    if payload.get("model"):
+        session.models.add(str(payload["model"]))
+    if payload.get("turn_id") and payload.get("effort"):
+        session.turn_efforts[str(payload["turn_id"])] = str(payload["effort"])
+
+
+def _read_event(payload: dict, session: Session) -> None:
+    kind = payload.get("type")
+    if kind == "token_count":
+        total = (payload.get("info") or {}).get("total_token_usage")
+        session.tokens = total or session.tokens
+    elif kind == "thread_settings_applied" and (
+        payload.get("thread_id") == session.thread_id
+    ):
+        effort = (payload.get("thread_settings") or {}).get("reasoning_effort")
+        if effort:
+            session.settings_efforts.add(str(effort))
+
+
+def _read_record(record: dict, session: Session) -> None:
+    kind, payload = record.get("type"), record.get("payload") or {}
+    if kind == "session_meta" and not session.thread_id:
+        # A sub-agent's file also holds its parent's session_meta, second.
+        session.thread_id = str(payload.get("id", ""))
+        session.parent_id = _parent(payload)
+    elif kind == "turn_context":
+        _read_turn_context(payload, session)
+    elif kind == "token_usage_record" and payload.get("thread_id") == (
+        session.thread_id
+    ):
+        # One per model call of this thread: its turns are the thread's own.
+        session.own_turns.add(str(payload.get("turn_id", "")))
+    elif kind == "event_msg":
+        _read_event(payload, session)
+    elif kind == "response_item":
+        _read_response_item(payload, session)
+
+
 def read_session(path: Path) -> Session:
     """Read one session file (``rollout-*.jsonl``)."""
     session = Session(path)
@@ -363,21 +429,10 @@ def read_session(path: Path) -> Session:
         if not line.strip():
             continue
         record = json.loads(line)
-        kind, payload = record.get("type"), record.get("payload") or {}
         if record.get("timestamp"):
             stamp = str(record["timestamp"]).replace("Z", "+00:00")
             session.stamps.append(datetime.fromisoformat(stamp))
-        if kind == "session_meta" and not session.thread_id:
-            # A sub-agent's file also holds its parent's session_meta, second.
-            session.thread_id = str(payload.get("id", ""))
-            session.parent_id = _parent(payload)
-        elif kind == "turn_context" and payload.get("model"):
-            session.models.add(str(payload["model"]))
-        elif kind == "event_msg" and payload.get("type") == "token_count":
-            total = (payload.get("info") or {}).get("total_token_usage")
-            session.tokens = total or session.tokens
-        elif kind == "response_item":
-            _read_response_item(payload, session)
+        _read_record(record, session)
     return session
 
 
@@ -433,11 +488,21 @@ def summarize(
     for session in subagents:
         sub_tokens.update(session.tokens)
     inputs = [text for session in sessions for text in session.tool_inputs]
+    main = main_tokens(events)
     return {
         "thread_id": main_id,
         "session_models": sorted({m for s in sessions for m in s.models}),
+        "requested_effort": REASONING_EFFORT,
         "reasoning_effort": ", ".join(sorted({e for s in sessions for e in s.efforts})),
-        "tokens": {"main": main_tokens(events), "subagents": dict(sub_tokens)},
+        "efforts": {
+            "main": [e for s in sessions if s.thread_id == main_id for e in s.ran_at()],
+            "subagents": [", ".join(s.ran_at()) or "unknown" for s in subagents],
+        },
+        "reasoning_tokens": {
+            "main": main.get("reasoning_output_tokens", 0),
+            "subagents": [s.reasoning_tokens() for s in subagents],
+        },
+        "tokens": {"main": main, "subagents": dict(sub_tokens)},
         "subagents_started": len(started_agents(events)),
         "subagent_sessions": len(subagents),
         "subagents_at_once": most_at_once(subagents),
