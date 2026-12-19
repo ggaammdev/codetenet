@@ -6,9 +6,12 @@ scripts can import them too (``import codex_runs``, with scripts/ on the path).
 The command is ``codex exec '<prompt>' -m MODEL -c
 model_reasoning_effort="high" --sandbox workspace-write --json --disable apps
 -C REPO``, run with stdin closed in an environment that holds only HOME, PATH
-and CODEX_HOME. Every run sets the reasoning effort to REASONING_EFFORT,
-``high``, never Codex's default ``low``; codex exec has no flag of its own for
-it, and its sub-agents inherit the main thread's effort. CODEX_HOME is
+and CODEX_HOME. A developer's next message in the same session is ``codex exec
+<the same options> resume THREAD_ID '<prompt>'``: the options come before
+``resume``, which doesn't take ``--sandbox`` or ``-C`` itself. Every run sets
+the reasoning effort to REASONING_EFFORT, ``high``, never Codex's default
+``low``; codex exec has no flag of its own for it, and its sub-agents inherit
+the main thread's effort. CODEX_HOME is
 build/codex-home/, the project's own Codex home with the sign-in for these
 runs, so a developer's own Codex setup is neither measured nor changed.
 ``--disable apps`` keeps the account's app tools out of the run. Only the
@@ -86,9 +89,16 @@ def inside_build(path: Path) -> bool:
 
 
 def exec_command(
-    prompt: str, model: str, repo: Path, codex: str = "codex"
+    prompt: str,
+    model: str,
+    repo: Path,
+    codex: str = "codex",
+    resume: str | None = None,
 ) -> list[str]:
     """The headless ``codex exec`` command of one run of ``prompt`` in ``repo``.
+
+    With ``resume``, a thread ID, the command sends ``prompt`` as the next
+    message of that session, with the same options.
 
     Raise ValueError for a model that is not in MODELS, or a repository that is
     not inside build/.
@@ -99,10 +109,7 @@ def exec_command(
         )
     if not inside_build(repo):
         raise ValueError(f"{repo} is not inside {BUILD}; Codex runs only there")
-    return [
-        codex,
-        "exec",
-        prompt,
+    options = [
         "-m",
         model,
         "-c",
@@ -115,6 +122,9 @@ def exec_command(
         "-C",
         str(repo.resolve()),
     ]
+    if resume is None:
+        return [codex, "exec", prompt, *options]
+    return [codex, "exec", *options, "resume", resume, prompt]
 
 
 def run(

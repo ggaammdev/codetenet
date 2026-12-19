@@ -137,6 +137,16 @@ def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypat
     assert options["stdin"] == subprocess.DEVNULL
 
 
+def test_a_resumed_codex_run_keeps_every_option_before_resume(scripts):
+    codex_runs, _ = scripts
+    repo = ROOT / "build" / "demo-repo"
+    first = codex_runs.exec_command("$codetenet:rule-sets", "gpt-6.2-sol", repo)
+    command = codex_runs.exec_command("Yes.", "gpt-6.2-sol", repo, resume="thread-1")
+    assert command == ["codex", "exec", *first[3:], "resume", "thread-1", "Yes."]
+    assert command.index("--sandbox") < command.index("resume")
+    assert not [part for part in command if part.startswith("--dangerously-")]
+
+
 def test_the_codex_command_takes_only_its_models_and_build(scripts, tmp_path):
     codex_runs, _ = scripts
     repo = ROOT / "build" / "demo-repo"
