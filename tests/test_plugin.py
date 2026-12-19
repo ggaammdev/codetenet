@@ -49,6 +49,12 @@ PINNED_CODEX_SKILLS = {
     "check/SKILL.md": (
         "de482544de2247dcb3009cc44b29cb53702dd6e482df64ead21b10efa35605c0"
     ),
+    "add-rule/SKILL.md": (
+        "f6539c12e71a9ef8062c9e60322dfa4d9349c85e20e19551995c77de38b1d2c8"
+    ),
+    "add-rule/reader.md": (
+        "bc9d12189aaa04d472207f56646a18de2c05be45085ac432e3bbd050f59ee61e"
+    ),
 }
 
 SKILL_NAMES = {"check", "propose-rules", "add-rule", "rule-sets"}
