@@ -264,7 +264,7 @@ def test_no_rules_folder_is_a_friendly_exit_0(repo, capsys):
     write(repo, "new.py", ['print("new")'])
     assert main(["check"]) == 0
     out = capsys.readouterr().out
-    assert "/codetenet:propose-rules" in out
+    assert "run codetenet:propose-rules in Claude Code or Codex" in out
     assert "docs/rule-format.md" in out
 
 

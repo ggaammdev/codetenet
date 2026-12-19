@@ -98,9 +98,9 @@ def test_accept_and_reject_need_the_manifest(rules_repo, capsys):
 def test_accept_without_drafts_names_the_skills_that_draft_them(rules_repo, capsys):
     assert main(["rules", "accept", "--rule-set", "team", "--all"]) == 2
     assert (
-        "Draft some with /codetenet:add-rule --rule-set team or "
-        "/codetenet:propose-rules --rule-set team --repo PATH --repo PATH "
-        "in Claude Code."
+        "Draft some with codetenet:add-rule --rule-set team or "
+        "codetenet:propose-rules --rule-set team --repo PATH --repo PATH "
+        "in Claude Code or Codex."
     ) in capsys.readouterr().err
 
 

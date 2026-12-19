@@ -80,7 +80,7 @@ class DraftPlace:
     """``holder``'s path from the git root, for messages."""
     option: str = ""
     """`` --rule-set DIR`` for the commands that messages suggest, or nothing."""
-    draft_hint: str = "Draft some with /codetenet:propose-rules in Claude Code."
+    draft_hint: str = "Draft some with codetenet:propose-rules in Claude Code or Codex."
 
     def shown(self, path: Path) -> str:
         """Return ``path``, which lies under ``holder``, as messages show it."""
@@ -93,8 +93,8 @@ def find_proposed_dir(start: Path) -> Path:
     if found is None:
         raise CodeTenetError(
             f"No .codetenet/proposed/ folder found from {start.resolve()} up to the "
-            "git root, so there are no proposed rules. Run /codetenet:propose-rules "
-            "in Claude Code to draft some, or run this command inside the "
+            "git root, so there are no proposed rules. Run codetenet:propose-rules "
+            "in Claude Code or Codex to draft some, or run this command inside the "
             "repository that holds them."
         )
     return found
@@ -194,9 +194,9 @@ def _rule_set_place(folder: Path) -> DraftPlace:
         prefix=prefix,
         option=f" --rule-set {given}",
         draft_hint=(
-            f"Draft some with /codetenet:add-rule --rule-set {given} or "
-            f"/codetenet:propose-rules --rule-set {given} --repo PATH --repo PATH "
-            "in Claude Code."
+            f"Draft some with codetenet:add-rule --rule-set {given} or "
+            f"codetenet:propose-rules --rule-set {given} --repo PATH --repo PATH "
+            "in Claude Code or Codex."
         ),
     )
     if not place.proposed.is_dir():

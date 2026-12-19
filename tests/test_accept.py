@@ -72,6 +72,20 @@ def test_accept_refuses_to_overwrite_an_existing_rule(repo, capsys):
     assert existing.read_text(encoding="utf-8") == AI_RULE
 
 
+def test_accept_without_drafts_names_the_skill_in_both_tools(repo, capsys):
+    assert main(["rules", "accept", "--all"]) == 2
+    assert (
+        "Run codetenet:propose-rules in Claude Code or Codex to draft some"
+        in capsys.readouterr().err
+    )
+    (repo / ".codetenet" / "proposed").mkdir(parents=True)
+    assert main(["rules", "accept", "--all"]) == 2
+    assert (
+        "holds no proposed rules. Draft some with codetenet:propose-rules in "
+        "Claude Code or Codex."
+    ) in capsys.readouterr().err
+
+
 def test_reject_deletes_drafts_and_accept_needs_ids(repo, capsys):
     draft = propose(repo, "python/no-print", NO_MATCH)
     assert main(["rules", "reject", "python/no-print", "python/unknown"]) == 2

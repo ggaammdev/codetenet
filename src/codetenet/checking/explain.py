@@ -1,7 +1,7 @@
 """Explain a check: which rules apply to each changed file (``check --explain``).
 
 Also the note ``codetenet check`` adds when AI rules apply, which only the
-Claude Code skill can check.
+skill in Claude Code or Codex can check.
 """
 
 from codetenet.model import Change, Rule
@@ -55,7 +55,7 @@ def explain_json(change: Change, selection: Selection) -> dict[str, object]:
 
 
 def ai_rules_note(selection: Selection) -> str | None:
-    """Return a note that AI rules apply too and need Claude Code, or ``None``."""
+    """Return a note that AI rules apply too and need the skill, or ``None``."""
     ai_rules = {
         rule.id
         for file_rules in selection.files
@@ -66,5 +66,5 @@ def ai_rules_note(selection: Selection) -> str | None:
         return None
     return (
         f"{len(ai_rules)} AI rule(s) also apply to this change; "
-        "run /codetenet:check in Claude Code to check them too."
+        "run codetenet:check in Claude Code or Codex to check them too."
     )

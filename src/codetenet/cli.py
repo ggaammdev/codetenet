@@ -50,8 +50,8 @@ EXIT_USAGE = 2
 
 NO_RULES_MESSAGE = """\
 No .codetenet/rules/ folder found, so there is nothing to check yet.
-To get started, run /codetenet:propose-rules in Claude Code to draft rules from
-this repository, or write your own: see docs/rule-format.md."""
+To get started, run codetenet:propose-rules in Claude Code or Codex to draft
+rules from this repository, or write your own: see docs/rule-format.md."""
 
 
 def _layers() -> Layers:

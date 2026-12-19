@@ -111,8 +111,8 @@ Recorded exceptions (2):
 5 finding(s) in 3 file(s): 2 must, 3 should. 3 of 3 changed file(s) checked \
 against 4 rule(s). 1 allowed exception(s).
 Rule sets: company v1.0.0.
-1 AI rule(s) also apply to this change; run /codetenet:check in Claude Code to \
-check them too.
+1 AI rule(s) also apply to this change; run codetenet:check in Claude Code or \
+Codex to check them too.
 """
 
 
