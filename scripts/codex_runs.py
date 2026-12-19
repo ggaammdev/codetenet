@@ -45,6 +45,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -63,6 +64,7 @@ REASONING_EFFORT = "high"
 INSTALLED_ROOT = "Installed plugin root:"
 ACCOUNT_PLUGINS = "openai-curated"
 SKIPPED_NAMES = {".DS_Store"}
+WAIT_STEP_S = 15.0
 
 
 def environment() -> dict[str, str]:
@@ -130,17 +132,35 @@ def exec_command(
 def run(
     command: Sequence[str], cwd: Path, timeout_s: float | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run a codex command in the runs' environment, with stdin closed."""
-    return subprocess.run(
+    """Run a codex command in the runs' environment, with stdin closed.
+
+    ``timeout_s`` counts wall-clock time, sleep included: the monotonic clock
+    that ``subprocess.run`` times with stops while a Mac sleeps, so a run that
+    stalled in sleep would never time out. Past it, the command is killed and
+    subprocess.TimeoutExpired is raised.
+    """
+    process = subprocess.Popen(
         list(command),
         cwd=cwd,
         env=environment(),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         stdin=subprocess.DEVNULL,
-        timeout=timeout_s,
-        check=False,
+    )
+    deadline = None if timeout_s is None else time.time() + timeout_s
+    while True:
+        try:
+            stdout, stderr = process.communicate(timeout=WAIT_STEP_S)
+            break
+        except subprocess.TimeoutExpired:
+            if deadline is not None and time.time() >= deadline:
+                process.kill()
+                process.communicate()
+                raise subprocess.TimeoutExpired(list(command), timeout_s) from None
+    return subprocess.CompletedProcess(
+        list(command), process.returncode, stdout, stderr
     )
 
 

@@ -439,7 +439,8 @@ def run_codex(index: int, args: argparse.Namespace) -> dict | None:
     repo = args.repo
     before = codex_runs.snapshot(watched_repos(args))
     command = codex_runs.exec_command(CODEX_CHECK_PROMPT, args.model, repo, args.codex)
-    since, started = time.time(), time.monotonic()
+    # Wall-clock time, sleep included, as the timeout counts it.
+    since = time.time()
     date = datetime.now(UTC).isoformat(timespec="seconds")
     print(f"run {index}: codex exec in {repo} with {args.model} ...", flush=True)
     try:
@@ -447,7 +448,7 @@ def run_codex(index: int, args: argparse.Namespace) -> dict | None:
     except subprocess.TimeoutExpired:
         print(f"run {index}: timed out after {args.timeout_min} minutes")
         return None
-    duration = round(time.monotonic() - started, 1)
+    duration = round(time.time() - since, 1)
     events_path = args.out_dir / f"run-{index}.events.jsonl"
     events_path.write_text(result.stdout, encoding="utf-8")
     stderr_path = args.out_dir / f"run-{index}.stderr.txt"

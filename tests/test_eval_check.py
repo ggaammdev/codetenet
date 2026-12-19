@@ -123,9 +123,17 @@ def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypat
     assert efforts == ['model_reasoning_effort="high"']
     assert not [part for part in command[:-1] if "low" in part]  # all but the path
     calls = []
-    monkeypatch.setattr(
-        codex_runs.subprocess, "run", lambda *a, **kw: calls.append((a, kw))
-    )
+
+    class Finished:
+        returncode = 0
+
+        def __init__(self, *args, **kwargs):
+            calls.append((args, kwargs))
+
+        def communicate(self, timeout=None):
+            return "", ""
+
+    monkeypatch.setattr(codex_runs.subprocess, "Popen", Finished)
     codex_runs.run(command, repo)
     (called,), options = calls[0]
     assert called == command
@@ -135,6 +143,35 @@ def test_the_codex_command_keeps_the_sandbox_and_its_own_home(scripts, monkeypat
         "CODEX_HOME": str(ROOT / "build" / "codex-home"),
     }
     assert options["stdin"] == subprocess.DEVNULL
+
+
+def test_a_codex_runs_timeout_counts_wall_clock_time(scripts, monkeypatch):
+    # The monotonic clock stops while a Mac sleeps; the wall clock doesn't.
+    codex_runs, _ = scripts
+    now = [1000.0]
+    killed = []
+
+    class Stalled:
+        returncode = None
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def communicate(self, timeout=None):
+            if killed:
+                return "", ""
+            now[0] += 600  # ten minutes pass on the wall clock, asleep
+            raise subprocess.TimeoutExpired("codex", timeout)
+
+        def kill(self):
+            killed.append(True)
+
+    monkeypatch.setattr(codex_runs.subprocess, "Popen", Stalled)
+    monkeypatch.setattr(codex_runs.time, "time", lambda: now[0])
+    with pytest.raises(subprocess.TimeoutExpired):
+        codex_runs.run(["codex", "exec", "p"], ROOT, timeout_s=20 * 60)
+    assert killed
+    assert now[0] - 1000.0 == 20 * 60
 
 
 def test_a_resumed_codex_run_keeps_every_option_before_resume(scripts):
