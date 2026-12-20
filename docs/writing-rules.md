@@ -23,12 +23,12 @@ A rule is checked on every change, by everyone, so a rule that flags correct cod
 
   Every look-alike you leave out is a false finding waiting to happen. Look-alikes are typically the same construct used for another purpose, names and formats fixed by a framework or another system (a method a framework makes you implement, a key of another system's payload), and the module where the convention's own machinery lives (the settings module, the logger setup, the database setup).
 - **A reason.** `## Why` helps the developer accept the rule, and helps the AI judge a borderline case the statement doesn't name.
-- **The right scope.** Use `languages`, `paths` and `exclude` to apply the rule only where it holds: a rule about controllers only on the API folders, a rule that tests rightly break with `exclude: ["**/tests/**"]`. Fewer rules per file also means smaller batches for Claude to judge. `codetenet check --explain` shows which rules apply to each changed file.
+- **The right scope.** Use `languages`, `paths` and `exclude` to apply the rule only where it holds: a rule about controllers only on the API folders, a rule that tests rightly break with `exclude: ["**/tests/**"]`. Fewer rules per file also means smaller batches for Claude or Codex to judge. `codetenet check --explain` shows which rules apply to each changed file.
 - **The right severity.** `must` when breaking the rule causes a defect or a risk: security, data, money, lost errors, a broken layer boundary. A `must` finding makes the check fail (exit code 1). `should` for conventions that keep the code consistent.
 
 ## Regex or AI
 
-A rule with a `pattern` is a **regex rule**: the engine runs the pattern on every changed line. It is fast, free and gives the same answer every time, and it needs no Claude at all, so `codetenet check` can run it anywhere, including CI. A rule without a pattern is an **AI rule**: Claude judges it in Claude Code, and the engine verifies each finding.
+A rule with a `pattern` is a **regex rule**: the engine runs the pattern on every changed line. It is fast, free and gives the same answer every time, and it needs no Claude Code or Codex at all, so `codetenet check` can run it anywhere, including CI. A rule without a pattern is an **AI rule**: Claude judges it in Claude Code, or Codex in Codex, and the engine verifies each finding.
 
 Use a regex when **one line of code is enough to decide the rule**: a forbidden call (`print(`, `System.out.println`), a forbidden type (`any`), a comment form (`TODO` without a ticket key). Use an AI rule when deciding needs more than the line:
 
@@ -56,11 +56,12 @@ To see what a regex rule flags in existing code, run it on whole files: `codeten
 
 ## How the examples steer the check
 
-For AI rules, Claude sees each rule in full: the statement, `## Why`, and every Don't and Do example. Examples are the strongest signal it gets, so:
+For AI rules, Claude, or Codex, sees each rule in full: the statement, `## Why`, and every Don't and Do example. Examples are the strongest signal it gets, so:
 
 - **Write the Don't example as real code that breaks the rule,** in the style of your code base, not as pseudo-code. Show the typical violation, not an exotic one.
 - **Write the Do example as the same code done right.** It shows the checker where the line is, and it is what the developer sees as the fix.
 - **Give one Don't and one Do example per language** the rule covers, each code block tagged with its language (` ```python `, ` ```ts `, ` ```java `).
+- **Put every breaking form in the statement's list or a Don't example.** In Codex, the check is told to report a line only when the rule's list of what breaks it or its Don't examples show it, and not for a form that only the rule's opening sentence or its reason names ([skills.md](skills.md#what-is-different-in-codex)).
 
 The Do example is also the **suggested fix** in the report. CodeTenet shows, under every finding, the first Do example whose language tag matches the language of the finding's file, or else the first Do example. Without a Do example in a file's language, a finding in that file shows a fix in another language. Keep Do examples short: anything over 8 lines is cut to its first 7 lines and a `…` line. CodeTenet only shows the fix; it never changes the code.
 
@@ -80,11 +81,13 @@ If you find yourself writing the same allow comment often, the rule is too wide:
 
 ## Describing a rule to `/codetenet:add-rule`
 
-You don't have to write the file yourself. In Claude Code, in your repository, describe the rule in a sentence or two:
+You don't have to write the file yourself. In Claude Code or Codex, in your repository, describe the rule in a sentence or two:
 
 ```text
 /codetenet:add-rule "Never log a customer's email address, name or phone number; log the customer ID instead."
 ```
+
+In Codex, type `$codetenet:add-rule` with the same words.
 
 The skill checks that no existing rule already covers your description, has a read-only agent search your code for places that follow the rule, places that break it and correct code that only looks like a violation, and writes a draft in the format above, with Do and Don't examples from your code. It lints the draft, counts where a regex draft would flag code today, and asks you to accept, change or reject it. [skills.md](skills.md#codetenetadd-rule) describes each step. Everything on this page applies to the draft, and these help the skill write a good one:
 
@@ -100,11 +103,13 @@ When an existing rule already asks the same thing, the skill names it and writes
 
 ## Letting Claude propose rules
 
-You don't have to start from an empty folder. In Claude Code, in your repository, run:
+You don't have to start from an empty folder. In Claude Code or Codex, in your repository, run:
 
 ```text
 /codetenet:propose-rules
 ```
+
+In Codex, type `$codetenet:propose-rules`.
 
 The skill runs `codetenet survey`, which summarizes the repository (languages, folders, lint settings, guideline documents, existing rules) and writes a sample of its code into part files. Read-only agents read the sample, one part each, and report the conventions the code follows. The skill confirms each candidate by having agents search the whole repository, reads what they found, and then:
 

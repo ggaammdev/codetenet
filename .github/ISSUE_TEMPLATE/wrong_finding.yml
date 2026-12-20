@@ -53,6 +53,7 @@ body:
       label: How you ran the check
       options:
         - "/codetenet:check in Claude Code"
+        - "$codetenet:check in Codex"
         - "codetenet check (regex rules only)"
         - Other
     validations:
@@ -71,7 +72,12 @@ body:
       label: Claude Code version
       description: The output of `claude --version`, for a check run in Claude Code.
   - type: input
+    id: codex-version
+    attributes:
+      label: Codex version
+      description: The output of `codex --version`, for a check run in Codex.
+  - type: input
     id: model
     attributes:
       label: Model
-      description: The Claude model the session used, if you know it.
+      description: The model the session used, if you know it, and in Codex its reasoning effort.

@@ -19,7 +19,7 @@ The path under `.codetenet/rules/`, without `.md`, is the rule's ID. CodeTenet f
 
 Rules shared by many repositories live in rule sets of a rules repository, and `codetenet rules sync` copies them into `.codetenet/shared/`. Their files have the same format. [The settings for shared rule sets](#shared-rule-sets-config-manifest-and-lock) are at the end of this page, and [shared-rules.md](shared-rules.md) explains how to use them.
 
-Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. In Claude Code, the `/codetenet:propose-rules` skill drafts them from the repository's own code, and `/codetenet:add-rule` writes one from your description, each with an `## Evidence` section that lists files that follow the rule ([skills.md](skills.md)). `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
+Proposed rules wait in `.codetenet/proposed/`, laid out the same way, and checks don't use them. In Claude Code or Codex, the `/codetenet:propose-rules` skill drafts them from the repository's own code, and `/codetenet:add-rule` writes one from your description, each with an `## Evidence` section that lists files that follow the rule ([skills.md](skills.md)). `codetenet rules accept <rule-id>...` (or `--all`) lints them and moves them to `.codetenet/rules/`; it moves nothing if a rule fails lint or a rule with the same ID already exists. `codetenet rules reject <rule-id>...` deletes drafts.
 
 ## The file
 
@@ -97,7 +97,7 @@ Give each code block a language tag, such as ` ```python ` or ` ```ts `. The rep
 
 **Regex rules** have a `pattern`. CodeTenet runs Python's `re.search` on each changed line, case-sensitively, and reports every line that matches. Regex rules are fast, free, and give the same answer every time, so use one whenever a regex can really decide the rule. Put the pattern in single quotes so YAML leaves backslashes alone. The pattern should match at least one line of every Don't example and no line of any Do example.
 
-**AI rules** have no `pattern`. Claude reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgment, such as architecture, naming or error handling. [writing-rules.md](writing-rules.md#regex-or-ai) has more on choosing between the two.
+**AI rules** have no `pattern`. Claude, or Codex, reads the changed code together with the rule's statement, reason and examples and reports the lines that break it. Use them for rules that need judgment, such as architecture, naming or error handling. [writing-rules.md](writing-rules.md#regex-or-ai) has more on choosing between the two.
 
 ## Example: a regex rule
 
@@ -197,7 +197,7 @@ Run `codetenet rules lint` to check every rule file at once.
 
 ### The config file
 
-`.codetenet/config.toml` at the root of the code repository is optional. In Claude Code, `/codetenet:rule-sets` writes its `[[sources]]` and `[[exceptions]]` entries for you, in this form; writing them by hand works the same way. All its settings:
+`.codetenet/config.toml` at the root of the code repository is optional. In Claude Code or Codex, `/codetenet:rule-sets` writes its `[[sources]]` and `[[exceptions]]` entries for you, in this form; writing them by hand works the same way. All its settings:
 
 ```toml
 base_branch = "main"          # the base when --base is not given
@@ -255,7 +255,7 @@ locked = ["logging/no-personal-data", "money/*"]
 | `requires_codetenet` | no | The lowest CodeTenet version that can read the rule set, as three numbers. An older engine stops and says to upgrade. |
 | `locked` | no | Rule IDs, or `<namespace>/*` for every rule of a namespace, that no exception can switch off or lower. Each entry must match at least one rule of the set. |
 
-Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries. In Claude Code, `/codetenet:rule-sets` sets `locked` and `requires_codetenet` for you, and `/codetenet:propose-rules --rule-set DIR` creates a missing manifest with `requires_codetenet = "0.2.0"`.
+Other settings are errors. `codetenet rules lint --rule-set DIR` validates a rule set: its manifest, its rule files and its `locked` entries. In Claude Code or Codex, `/codetenet:rule-sets` sets `locked` and `requires_codetenet` for you, and `/codetenet:propose-rules --rule-set DIR` creates a missing manifest with `requires_codetenet = "0.2.0"`.
 
 Drafts of a rule set's rules wait in `<rule set>/proposed/`, laid out like `rules/`. That folder is not part of the rule set: `codetenet rules sync` doesn't copy it, and `codetenet rules lint --rule-set` doesn't read it. `codetenet rules accept --rule-set DIR <rule-id>...` lints drafts and moves them to `DIR/rules/`, and `codetenet rules reject --rule-set DIR <rule-id>...` deletes them.
 

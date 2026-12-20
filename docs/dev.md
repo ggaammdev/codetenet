@@ -10,7 +10,7 @@ uv sync                  # creates .venv and installs the project with its devel
 uv run codetenet --version
 ```
 
-To use the `codetenet` command outside the project's environment, for example from the Claude Code skill, install it as an editable tool:
+To use the `codetenet` command outside the project's environment, for example from the skills in Claude Code or Codex, install it as an editable tool:
 
 ```sh
 uv tool install --editable .
@@ -55,6 +55,53 @@ uv run python scripts/make_demo_repo.py   # builds build/demo-repo/
 cd build/demo-repo
 claude --plugin-dir ../../plugin
 ```
+
+## The Codex texts
+
+The same plugin folder serves OpenAI's Codex CLI. It has two manifests:
+
+- `plugin/.claude-plugin/plugin.json`, Claude Code's: its skills are in `plugin/skills/`, and its agent is `plugin/agents/reader.md`.
+- `plugin/.codex-plugin/plugin.json`, Codex's: the same fields, plus `"skills": "./codex-skills/"`.
+
+Each tool reads its own manifest, so Claude Code lists only the skills of `plugin/skills/`, and Codex only those of `plugin/codex-skills/`. The one marketplace file, `.claude-plugin/marketplace.json`, serves both.
+
+`plugin/codex-skills/` holds a Codex text of each of the four skills, with the files of the Claude skill's folder, plus `reader.md` in `add-rule/` and `propose-rules/`. Each Codex text is its Claude text, changed only where Codex needs it:
+
+- the frontmatter holds only `name`, the folder's name, and the Claude skill's `description`;
+- the arguments are the words the developer wrote after the skill's name, with no `$ARGUMENTS`;
+- the shell runs `codetenet` commands and commands that only list, show and search files, and files are written with Codex's own file edits (`apply_patch`);
+- sub-agents are plain ones, started in groups of 3, and a search sub-agent first reads `reader.md`, the rules of `plugin/agents/reader.md` in Codex's words, because a Codex plugin can't ship an agent;
+- a file of the skill is named as being in the folder of its `SKILL.md`, with no `${CLAUDE_SKILL_DIR}`;
+- messages name the skills in Codex's form, and a folder Codex can't read or a refusal by Codex's sandbox is handled in Codex's words;
+- and the check's text, only, has one more judging sentence: report a line only when the rule's list of what breaks it or its Don't examples show it.
+
+Claude's texts are not changed for Codex, so the numbers measured with them stay valid. `tests/test_plugin.py` keeps the two sets in step. Its parity tests check that Codex's manifest is Claude's with its own skills folder, that each Codex skill has the files, the headings in the same order, the `codetenet` commands and the description of its Claude skill, that no Codex text holds a word only Claude Code knows (such as `allowed-tools`, `$ARGUMENTS`, `Glob` or `/add-dir`), and that each Codex text keeps the sentences that carry its Claude text's safeguards, in Codex's words. It also pins the SHA-256 of each Codex text once that text has been measured in Codex, as it pins Claude's: a change fails the test until the hash is updated, which should go together with measuring that skill in Codex again.
+
+To try the Codex texts from your working copy, add it as a marketplace and install the plugin, then start a new Codex session. Codex copies the plugin folder when it installs it, so after an edit, install it again and start a new session. If you added the marketplace `codetenet` from GitHub, remove it first, because this one has the same name.
+
+```sh
+codex plugin marketplace add /path/to/codetenet
+codex plugin add codetenet@codetenet
+codex plugin remove codetenet@codetenet   # after an edit, then add it again
+```
+
+`codex debug prompt-input` shows what a new session gets: its list of skills holds `codetenet:add-rule`, `codetenet:check`, `codetenet:propose-rules` and `codetenet:rule-sets`, each from `codex-skills/` of the installed copy.
+
+To measure a skill in Codex, `scripts/eval_check.py --tool codex` runs `codex exec` headless with a Codex home of the project's own, `build/codex-home/`, so your own Codex setup is neither used nor changed. Sign in there once:
+
+```sh
+mkdir -p build/codex-home
+CODEX_HOME="$PWD/build/codex-home" codex login
+```
+
+Then, for the check:
+
+```sh
+uv run python scripts/eval_check.py --tool codex --runs 3                           # on the plain demo, scored
+uv run python scripts/eval_check.py --tool codex --layered --extra-rules --runs 3   # on the layered demo with the extra rules
+```
+
+It installs the plugin from the working tree into that home first, and runs `gpt-6.2-sol` (or `--model gpt-6.3-astra`) at reasoning effort `high`, with `--sandbox workspace-write` and `--disable apps`. It never uses a flag that switches the sandbox, the approvals or the network off, and it fails a run that changed a file in any repository the run could reach. `scripts/codex_runs.py` holds the helpers, for other evaluations to use. Each run uses your ChatGPT plan's allowance; Codex reports no cost.
 
 ## Shared rule sets
 
@@ -140,7 +187,7 @@ uv run codetenet check --base HEAD~1   # regex rules on the last commit, plus an
 
 CI runs `codetenet rules lint` and `codetenet check --base HEAD~1` on every push, so the pushed commit must break no regex rule. When a push holds several commits, only the last one is checked.
 
-The AI rules need Claude Code. Load the plugin in this repository and run the check skill with the same `--base` choices, before you commit (`--base HEAD`) or right after (`--base HEAD~1`):
+The AI rules need Claude Code or Codex. Load the plugin in this repository and run the check skill with the same `--base` choices, before you commit (`--base HEAD`) or right after (`--base HEAD~1`):
 
 ```sh
 claude --plugin-dir ./plugin
@@ -149,6 +196,8 @@ claude --plugin-dir ./plugin
 ```text
 /codetenet:check --base HEAD
 ```
+
+In Codex, install the plugin from your working copy as [The Codex texts](#the-codex-texts) shows, start `codex -c model_reasoning_effort="high"` in this repository, and type `$codetenet:check --base HEAD`.
 
 Fix what the report finds. If a finding is wrong, improve the rule's statement or examples rather than bending the code, or, when the code has a good reason to break the rule, mark the line with a `codetenet: allow <rule-id> <reason>` comment.
 

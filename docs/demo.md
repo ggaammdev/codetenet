@@ -1,11 +1,11 @@
 # The five-minute demo
 
-This demo checks a feature change in a small sample project against 12 coding rules: first the regex rules with the `codetenet` command alone, then all rules with `/codetenet:check` in Claude Code. The change breaks the rules on purpose, 42 times, and also contains correct code that only looks wrong, to show what CodeTenet leaves alone.
+This demo checks a feature change in a small sample project against 12 coding rules: first the regex rules with the `codetenet` command alone, then all rules with `/codetenet:check` in Claude Code, or `$codetenet:check` in OpenAI's Codex CLI. The change breaks the rules on purpose, 42 times, and also contains correct code that only looks wrong, to show what CodeTenet leaves alone.
 
 ## What you need
 
 - Python 3.12 or later, git, and [uv](https://docs.astral.sh/uv/) (or pipx).
-- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, signed in, for step 5.
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, or OpenAI's [Codex CLI](https://developers.openai.com/codex), signed in, for step 5.
 
 ## 1. Install CodeTenet
 
@@ -25,7 +25,14 @@ claude plugin marketplace add ggaammdev/codetenet
 claude plugin install codetenet@codetenet
 ```
 
-To try the plugin from the clone of step 2 without installing it, skip these two commands; step 5 shows how.
+Or install the plugin in Codex:
+
+```sh
+codex plugin marketplace add ggaammdev/codetenet
+codex plugin add codetenet@codetenet
+```
+
+To try the plugin from the clone of step 2 instead, skip these two commands; step 5 shows how.
 
 ## 2. Get the demo
 
@@ -159,7 +166,7 @@ Allowed exceptions:
   services/web-ts/src/clients/paymentsClient.ts:53  typescript/no-explicit-any  payprovider-webhooks ships without type definitions
 
 9 finding(s) in 7 file(s): 6 must, 3 should. 42 of 42 changed file(s) checked against 4 rule(s). 2 allowed exception(s).
-8 AI rule(s) also apply to this change; run /codetenet:check in Claude Code to check them too.
+8 AI rule(s) also apply to this change; run codetenet:check in Claude Code or Codex to check them too.
 ```
 
 The exit code is 1, because there are `must` findings. What to notice:
@@ -169,7 +176,7 @@ The exit code is 1, because there are `must` findings. What to notice:
 - **Old violations are left alone.** The base project already has a `print` in `services/orders-py/app/services/orders_service.py`, on a line the change doesn't touch, so it is not reported.
 - **Look-alikes are left alone.** `refunds.py` calls a method of its own named `print_...`, which the pattern of `python/no-print` skips.
 
-## 5. Run the full check in Claude Code
+## 5. Run the full check in Claude Code or Codex
 
 Still in `build/demo-repo/`, start Claude Code:
 
@@ -189,7 +196,26 @@ Then type:
 /codetenet:check
 ```
 
-The skill runs `codetenet prepare`, which runs the regex rules again and writes the AI batches:
+**In Codex,** if you skipped the plugin install in step 1, install it from the clone first:
+
+```sh
+codex plugin marketplace add ../..
+codex plugin add codetenet@codetenet
+```
+
+Then start Codex in the same folder, with its default permissions and the reasoning effort that the numbers for Codex were measured at:
+
+```sh
+codex -c model_reasoning_effort="high"
+```
+
+And type:
+
+```text
+$codetenet:check
+```
+
+In either tool, the skill runs `codetenet prepare`, which runs the regex rules again and writes the AI batches:
 
 ```text
 Run folder: <your clone>/build/demo-repo/.codetenet/.runs/<run-id>
@@ -201,9 +227,9 @@ AI: 4 batch(es) with 8 rule(s) on 42 file(s). Answer each batch-NNN.md in the fi
   batch-004.md: 12 file part(s), 8 rule(s), 780 code line(s)
 ```
 
-Four sub-agents judge the four batches in parallel and write their findings files into the run folder. Then the skill runs `codetenet verify --run-dir <run folder>`, which checks every AI finding against the code and prints the final report. The whole check takes about a minute.
+Four sub-agents judge the four batches in parallel and write their findings files into the run folder. Then the skill runs `codetenet verify --run-dir <run folder>`, which checks every AI finding against the code and prints the final report. The whole check takes about a minute. In Codex, three sub-agents start first and the fourth when they are done, and the check takes about three and a half minutes.
 
-Claude shows the report grouped by file, `must` findings first, with every finding numbered and its suggested fix as a code block. The report holds the 9 regex findings of step 4 and the AI findings for the 8 AI rules. In our measured runs it held these findings every time:
+Claude, or Codex, shows the report grouped by file, `must` findings first, with every finding numbered and its suggested fix as a code block. The report holds the 9 regex findings of step 4 and the AI findings for the 8 AI rules. In our measured runs in Claude Code it held these findings every time:
 
 | Rule | Kind | Findings |
 |---|---|---|
@@ -221,9 +247,9 @@ Claude shows the report grouped by file, `must` findings first, with every findi
 | `typescript/no-explicit-any` | regex | 2 |
 | **Total** | | **42**: 33 AI and 9 regex |
 
-The regex findings are the same on every run. The AI findings come from Claude's judgment, so a run can differ from this by a finding or two, and the explanations are worded differently each time.
+The regex findings are the same on every run. The AI findings come from Claude's judgment, so a run can differ from this by a finding or two, and the explanations are worded differently each time. In Codex, with the model `gpt-6.2-sol` at reasoning effort `high`, our measured runs held these 42 findings and one more every time: a second `arch/no-business-logic-in-controllers` finding in `services/web-ts/src/routes/checkout.ts`, on the line after the planted one.
 
-Here is the engine's report for one file, as `codetenet verify` prints it (Claude shows the same findings in its own layout):
+Here is the engine's report for one file, as `codetenet verify` prints it (Claude or Codex shows the same findings in its own layout):
 
 ```text
 services/orders-py/app/services/refunds.py
@@ -281,7 +307,7 @@ Just as important is what the report leaves out. The change contains correct cod
 - `services/web-ts/src/events/checkoutCompleted.ts` contains a JSON Schema `$schema` URL, which identifies a format and is not the address of a service;
 - `services/orders-py/app/log_filters.py` has a `filter` method that returns a boolean without an `is` prefix, because `logging.Filter` fixes that name.
 
-`demo/expected.json` lists every trap. The skill ends with one line saying you can ask Claude to fix findings by number, for example "fix 1 and 3". CodeTenet itself changes no code: `git status` in `build/demo-repo/` shows the same files as before the check.
+`demo/expected.json` lists every trap. The skill ends with one line saying you can ask Claude or Codex to fix findings by number, for example "fix 1 and 3". CodeTenet itself changes no code: `git status` in `build/demo-repo/` shows the same files as before the check.
 
 ## 6. Score the report (optional)
 
@@ -296,8 +322,8 @@ uv run python scripts/score.py build/demo-repo/.codetenet/.runs/<run-id>/report.
 
 ## Next
 
-- Ask Claude to fix a finding, then run `/codetenet:check` again.
-- Add a `codetenet: allow <rule-id> <reason>` comment above one of the regex findings of step 4 and run `codetenet check` again; the finding moves to the allowed exceptions. For an AI finding, run `/codetenet:check` again instead.
+- Ask Claude or Codex to fix a finding, then run the check again.
+- Add a `codetenet: allow <rule-id> <reason>` comment above one of the regex findings of step 4 and run `codetenet check` again; the finding moves to the allowed exceptions. For an AI finding, run the check skill again instead.
 - Edit a rule in `.codetenet/rules/`, or write a new one: see [writing rules](writing-rules.md).
 - In your own repository, run `/codetenet:propose-rules` to have rules drafted from your code, or describe one rule to `/codetenet:add-rule`. [Skills](skills.md) has a walkthrough with this demo and a team of three repositories.
 - To see the same rules shared by many repositories, with versions, locked rules and recorded exceptions, follow the [walkthrough of shared rule sets](shared-rules.md#walkthrough-with-the-demo).

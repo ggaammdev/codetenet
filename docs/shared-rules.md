@@ -4,7 +4,7 @@ A company's coding rules don't all belong to one repository, and not every rule 
 
 To see it work first, jump to the [walkthrough with the demo](#walkthrough-with-the-demo).
 
-In Claude Code, two skills do the setup for you: `/codetenet:propose-rules` with `--rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the entries of `.codetenet/config.toml` and a rule set's manifest, and runs the sync when you ask for it. Each section below says first how to do it with them, then how to do it by hand, which works the same way. [skills.md](skills.md) describes the skills, with a [walkthrough](skills.md#walkthrough) that drafts a rule set and uses it.
+In Claude Code or Codex, two skills do the setup for you: `/codetenet:propose-rules` with `--rule-set` drafts a rule set from a team's repositories, and `/codetenet:rule-sets` writes the entries of `.codetenet/config.toml` and a rule set's manifest, and runs the sync when you ask for it. In Codex you type them as `$codetenet:propose-rules` and `$codetenet:rule-sets`. Each section below says first how to do it with them, then how to do it by hand, which works the same way. [skills.md](skills.md) describes the skills, with a [walkthrough](skills.md#walkthrough) that drafts a rule set and uses it.
 
 ## Words
 
@@ -62,11 +62,11 @@ The payments division's mobile app names `divisions/payments` and `teams/mobile`
 ## Before you start
 
 - **Only `codetenet rules sync` needs access to the rules repository.** It runs git with the machine's own git credentials, so it reaches whatever your git can reach, such as the company's internal git server. Every other command reads the committed copies only, so developers, CI and agents can check a change without access to the rules repository.
-- **A rule set is instructions for the checker.** Claude reads every rule's text when it judges a batch, so a rule set from someone you don't trust could steer the check: hide findings, or ask for things that have nothing to do with checking. Add only sources you trust, control who can push tags to the rules repository, and review each rule update in its pull request like code.
+- **A rule set is instructions for the checker.** Claude or Codex reads every rule's text when it judges a batch, so a rule set from someone you don't trust could steer the check: hide findings, or ask for things that have nothing to do with checking. Add only sources you trust, control who can push tags to the rules repository, and review each rule update in its pull request like code.
 
 ## Set up a rules repository
 
-**With Claude Code.** In a clone of the rules repository, `/codetenet:propose-rules` in its rule-set mode drafts a rule set from what 2 to 5 local clones of a team's repositories agree on:
+**With Claude Code or Codex.** In a clone of the rules repository, `/codetenet:propose-rules` in its rule-set mode drafts a rule set from what 2 to 5 local clones of a team's repositories agree on:
 
 ```text
 /codetenet:propose-rules --rule-set teams/billing --repo ../invoices-api --repo ../ledger-service --repo ../billing-web
@@ -125,7 +125,7 @@ Before you tag a release, try the rule sets on a few code repositories: a rule t
 
 ## Add a source to a code repository
 
-**With Claude Code.** In the code repository, tell `/codetenet:rule-sets` which rule set to use:
+**With Claude Code or Codex.** In the code repository, tell `/codetenet:rule-sets` which rule set to use:
 
 ```text
 /codetenet:rule-sets use the rule set teams/billing from https://git.example.com/acme/coding-rules.git as billing-team, for services/billing only, and run the sync
@@ -170,11 +170,11 @@ It prints one line per source, for example `company: v2.4.0, 213 rules (4 locked
 
 The repository's own rules stay in `.codetenet/rules/`, as the last layer, `repository`; with sources, that folder may also be missing. An own rule can't have the ID of a shared rule. To see every layer, run `codetenet rules list`, which adds a `SOURCE` column, and `codetenet rules lint`, which ends with `N rules in K layer(s), no problems.`
 
-In Claude Code, `/codetenet:check` checks a change against every layer, and `/codetenet:propose-rules` drafts only rules of the repository's own, never one that a shared rule already covers.
+In Claude Code or Codex, `/codetenet:check` checks a change against every layer, and `/codetenet:propose-rules` drafts only rules of the repository's own, never one that a shared rule already covers.
 
 ## Update and pin
 
-**With Claude Code.** `/codetenet:rule-sets update every rule set` or `/codetenet:rule-sets pin billing-team to v1.1.0` runs the commands below, shows their output and the lint's, and names the files to commit.
+**With Claude Code or Codex.** `/codetenet:rule-sets update every rule set` or `/codetenet:rule-sets pin billing-team to v1.1.0` runs the commands below, shows their output and the lint's, and names the files to commit.
 
 **By hand.** `codetenet rules sync` without options changes no version. A source keeps the tag in the lock, and is fetched again only when its copy is missing or doesn't match the lock. A new source, or one whose `git` or `folder` changed, takes its newest tag. A source that the config no longer names loses its folder and its lock entry. When everything already agrees, git is not run at all.
 
@@ -190,7 +190,7 @@ An update arrives as an ordinary change to commit: the lock and the copies. Its 
 
 ## Locked rules
 
-**With Claude Code.** In a clone of the rules repository, `/codetenet:rule-sets lock logging/no-personal-data and money/* in the rule set company` edits the manifest's `locked` list and lints the rule set before and after. Unlocking works the same way. Code repositories get the change with the next tag they sync.
+**With Claude Code or Codex.** In a clone of the rules repository, `/codetenet:rule-sets lock logging/no-personal-data and money/* in the rule set company` edits the manifest's `locked` list and lints the rule set before and after. Unlocking works the same way. Code repositories get the change with the next tag they sync.
 
 **By hand.** A rule set's manifest can lock rules with `locked`. No code repository can switch a locked rule off or lower it: an exception for it is an error. Locked rules are marked `(locked)` in `codetenet rules list`.
 
@@ -200,7 +200,7 @@ A `codetenet: allow <rule-id> <reason>` comment still works on a locked rule, li
 
 A code repository can't edit a shared rule or replace it. When a shared rule doesn't fit, record an exception in `.codetenet/config.toml`.
 
-**With Claude Code.** Name the rule and give your reason:
+**With Claude Code or Codex.** Name the rule and give your reason:
 
 ```text
 /codetenet:rule-sets switch off naming/boolean-prefix in src/generated, because generated client code keeps the upstream names
@@ -236,7 +236,7 @@ Exceptions stay visible:
 
 A source's `paths` limit its rules to part of the code repository. In a monorepo, each team's rule set can apply only to its own folders.
 
-**With Claude Code.** Name the folders when you add the source, for example `/codetenet:rule-sets use the rule set teams/web from https://git.example.com/acme/coding-rules.git as web-team, for services/web-ts only`. The skill writes them as `paths`.
+**With Claude Code or Codex.** Name the folders when you add the source, for example `/codetenet:rule-sets use the rule set teams/web from https://git.example.com/acme/coding-rules.git as web-team, for services/web-ts only`. The skill writes them as `paths`.
 
 **By hand.** Add `paths` to the source:
 
@@ -279,7 +279,7 @@ Run `codetenet rules sync` and commit what it changed. It brings the copies and 
 - **A merge conflict in `.codetenet/rules.lock`:** keep one side of the file, run `codetenet rules sync`, and commit the lock with the copies it wrote.
 - **A rule set needs a newer CodeTenet:** run `uv tool upgrade codetenet`.
 
-The check skill in Claude Code never runs `codetenet rules sync`: fetching rules and changing the copies is the developer's decision. When the engine says the shared rules are out of sync, the skill shows the message and stops. `/codetenet:rule-sets` shows the message too, and runs the sync only when you ask for it or say yes.
+The check skill, in Claude Code or Codex, never runs `codetenet rules sync`: fetching rules and changing the copies is the developer's decision. When the engine says the shared rules are out of sync, the skill shows the message and stops. `/codetenet:rule-sets` shows the message too, and runs the sync only when you ask for it or say yes.
 
 ## Walkthrough with the demo
 
@@ -464,7 +464,7 @@ Allowed exceptions:
 
 9 finding(s) in 7 file(s): 6 must, 3 should. 42 of 42 changed file(s) checked against 4 rule(s). 2 allowed exception(s).
 Rule sets: company v1.0.0, platform v1.0.0, web-team v1.0.0.
-8 AI rule(s) also apply to this change; run /codetenet:check in Claude Code to check them too.
+8 AI rule(s) also apply to this change; run codetenet:check in Claude Code or Codex to check them too.
 ```
 
 The exit code is 1, because there are `must` findings. Nothing was fetched: the check read the committed copies.
@@ -607,7 +607,7 @@ Recorded exceptions (2):
 
 8 finding(s) in 6 file(s): 4 must, 4 should. 42 of 42 changed file(s) checked against 4 rule(s). 2 allowed exception(s).
 Rule sets: company v1.1.0, platform v1.0.0, web-team v1.1.0.
-8 AI rule(s) also apply to this change; run /codetenet:check in Claude Code to check them too.
+8 AI rule(s) also apply to this change; run codetenet:check in Claude Code or Codex to check them too.
 ```
 
 `codetenet rules list` lists them below its table:
@@ -637,7 +637,7 @@ codetenet: .codetenet/config.toml: [[exceptions]] entry 3: rule "money/integer-c
 
 Remove that third exception again; `codetenet rules lint` then says `12 rules in 4 layer(s), no problems.`
 
-### 8. Run the full check in Claude Code
+### 8. Run the full check in Claude Code or Codex
 
 Still in `build/demo-repo-layered/`, start Claude Code with the plugin installed (or with `claude --plugin-dir ../../plugin` to load it from the clone) and type:
 
@@ -645,6 +645,8 @@ Still in `build/demo-repo-layered/`, start Claude Code with the plugin installed
 /codetenet:check
 ```
 
-The skill checks the change against all four layers. Its report holds the regex findings of step 7 and the AI findings of the 8 AI rules, as in step 5 of the [five-minute demo](demo.md#5-run-the-full-check-in-claude-code): the AI batches are the same as in the plain demo, because a batch shows each rule as its file states it. Each finding of a shared rule names its source, and the report ends with the recorded exceptions and the `Rule sets:` line, as `codetenet check` printed them. If a copy is out of sync, the skill shows the engine's message and stops.
+In Codex, start `codex -c model_reasoning_effort="high"` there with the plugin installed, and type `$codetenet:check`.
+
+The skill checks the change against all four layers. Its report holds the regex findings of step 7 and the AI findings of the 8 AI rules, as in step 5 of the [five-minute demo](demo.md#5-run-the-full-check-in-claude-code-or-codex): the AI batches are the same as in the plain demo, because a batch shows each rule as its file states it. Each finding of a shared rule names its source, and the report ends with the recorded exceptions and the `Rule sets:` line, as `codetenet check` printed them. If a copy is out of sync, the skill shows the engine's message and stops.
 
 To start over, run `uv run python scripts/make_demo_repo.py --layered` again from the root of the clone.

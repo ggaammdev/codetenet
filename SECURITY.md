@@ -19,8 +19,8 @@ Please include:
 
 - What the problem is and what an attacker could do with it.
 - The steps, files or commands that show it, as small as you can make them.
-- The CodeTenet version (`codetenet --version`), the Claude Code version (`claude --version`), and your operating system.
-- Whether the problem is in the `codetenet` engine, the Claude Code plugin, or a rule file.
+- The CodeTenet version (`codetenet --version`), the Claude Code version (`claude --version`) or the Codex version (`codex --version`), and your operating system.
+- Whether the problem is in the `codetenet` engine, the plugin's skills in Claude Code or Codex, or a rule file.
 
 Leave out private code and secrets; a made-up example that shows the same problem is enough. The report stays private while the problem is looked into and fixed.
 
@@ -30,8 +30,8 @@ These facts set the limits of what CodeTenet can expose. [How it works](docs/how
 
 - **The engine makes no AI calls, and only `codetenet rules sync` uses the network.** That command runs git, with your machine's own git credentials, to fetch the shared rule sets your `.codetenet/config.toml` names; it copies only their manifests and Markdown rule files and runs nothing from them. Every other command reads your repository through git and local files only, and writes run folders under `.codetenet/.runs/`. There is no server, no account and no telemetry.
 - **The checked code is read as text.** The engine never runs, compiles or installs the code it checks.
-- **The skills run only `codetenet` commands.** They change none of your code: the check skill only shows a report, and the rule proposal skill writes only rule drafts into `.codetenet/proposed/`, which move to `.codetenet/rules/` only when you accept them. Any fix is ordinary Claude Code work that you ask for and review.
-- **Your code is only seen by the Claude Code you already use**, under your Claude account and its settings. CodeTenet sends it nowhere else.
-- **A shared rule set is instructions for the checker.** Claude reads its rules when it judges a change, so add only rule sets from sources you trust. The engine refuses a copy that doesn't match the lock file that pins it, so a copy edited by hand never reaches a check.
+- **The skills run only `codetenet` commands.** They change none of your code: the check skill only shows a report, and the rule proposal skill writes only rule drafts into `.codetenet/proposed/`, which move to `.codetenet/rules/` only when you accept them. Any fix is ordinary Claude Code or Codex work that you ask for and review.
+- **Your code is only seen by the Claude Code or Codex you already use**, under the account you signed in with and its settings. CodeTenet sends it nowhere else.
+- **A shared rule set is instructions for the checker.** Claude or Codex reads its rules when it judges a change, so add only rule sets from sources you trust. The engine refuses a copy that doesn't match the lock file that pins it, so a copy edited by hand never reaches a check.
 
 A problem that breaks one of these is a vulnerability: please report it as above.

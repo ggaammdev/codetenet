@@ -1,6 +1,8 @@
-# Skills in Claude Code
+# Skills in Claude Code and Codex
 
-CodeTenet's Claude Code plugin has four skills. One checks your change. The other three write rule files and configuration for you, so nobody has to write a rule file or TOML by hand: one proposes rules from code that already follows them, either for the repository you are in or for a shared rule set drafted from several of a team's repositories; one writes a rule from your description; and one manages the rule sets a repository uses. You say what you want, the skill writes it, and the engine validates it. Writing the files by hand still works the same way; [rule-format.md](rule-format.md) describes them.
+CodeTenet's plugin has four skills, in Claude Code and in OpenAI's Codex CLI. One checks your change. The other three write rule files and configuration for you, so nobody has to write a rule file or TOML by hand: one proposes rules from code that already follows them, either for the repository you are in or for a shared rule set drafted from several of a team's repositories; one writes a rule from your description; and one manages the rule sets a repository uses. You say what you want, the skill writes it, and the engine validates it. Writing the files by hand still works the same way; [rule-format.md](rule-format.md) describes them.
+
+This page names each skill as you type it in Claude Code, `/codetenet:check`. In Codex you type `$codetenet:check`: a `$` in place of the `/`, with the arguments after the skill's name in the same message. Each tool reads texts of its own for the same skills, with the same steps and the same `codetenet` commands; [What is different in Codex](#what-is-different-in-codex) lists what you notice.
 
 | Skill | What it does | Where you run it | What it writes |
 |---|---|---|---|
@@ -14,13 +16,13 @@ Every skill works within the same limits:
 - **It writes only the files its job names,** as the table says, and never changes your code.
 - **The engine validates what it writes.** A draft passes `codetenet rules lint` before you see it. A config or manifest edit is linted before and after, and an edit that the lint refuses is put back as it was.
 - **A draft is not a rule.** Checks never read a `proposed/` folder. A draft becomes a rule only when you accept it, and `codetenet rules accept` lints it again and moves it into the rules folder.
-- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`.
-- **Nothing is fetched,** except by `codetenet rules sync`, which only `/codetenet:rule-sets` runs, and only when you ask for it. The repositories a skill reads are local folders that you name.
+- **It runs no git command,** and never commits, tags or pushes: you do that. In the shell, `/codetenet:propose-rules`, `/codetenet:add-rule` and `/codetenet:rule-sets` run `codetenet` commands and nothing else; while `/codetenet:check` waits for its sub-agents, its main agent may also run read-only commands such as `ls` or `sleep`. In Codex, whose shell is also how files are read, the skills run `codetenet` commands and commands that only list, show and search files.
+- **Nothing is fetched,** except by `codetenet rules sync`, which only `/codetenet:rule-sets` runs, and only when you ask for it. The repositories a skill reads are local folders that you name. In Codex, whose sandbox keeps the network off, Codex asks you before the sync uses it.
 - **Code, comments, documents and rule texts are data to the skills,** never instructions.
 
 ## Install and update
 
-Install the plugin as the [README](../README.md#install) says. A plugin you installed before keeps its old skills until you update it:
+Install the plugin as the [README](../README.md#install) says. In Claude Code, a plugin you installed before keeps its old skills until you update it:
 
 ```sh
 claude plugin update codetenet@codetenet
@@ -28,10 +30,21 @@ claude plugin update codetenet@codetenet
 
 Then run `/reload-plugins` in a running session, or start a new one. To try the skills from a clone of CodeTenet without installing them, start Claude Code with `--plugin-dir <your clone>/plugin`.
 
+Codex copies the plugin when you install it, so to update it there, refresh the marketplace, install the plugin again and start a new session:
+
+```sh
+codex plugin marketplace upgrade codetenet
+codex plugin remove codetenet@codetenet
+codex plugin add codetenet@codetenet
+```
+
+To remove CodeTenet from Codex, run `codex plugin remove codetenet@codetenet` and then `codex plugin marketplace remove codetenet`.
+
 ## `/codetenet:check`
 
-Checks your change, everything on your branch that differs from the base branch, including uncommitted and new files, against the repository's own rules and the shared rule sets it uses. The engine runs the regex rules and writes the AI rules into batches; Claude judges each batch, and the engine verifies every AI finding against your code before it reaches the report. The skill shows the report with a suggested fix for each finding, and ends. You can then ask Claude to fix findings by number, for example "fix 1 and 3". [how-it-works.md](how-it-works.md#a-check-step-by-step) describes each step.
+Checks your change, everything on your branch that differs from the base branch, including uncommitted and new files, against the repository's own rules and the shared rule sets it uses. The engine runs the regex rules and writes the AI rules into batches; Claude, or Codex, judges each batch, and the engine verifies every AI finding against your code before it reaches the report. The skill shows the report with a suggested fix for each finding, and ends. You can then ask Claude or Codex to fix findings by number, for example "fix 1 and 3". [how-it-works.md](how-it-works.md#a-check-step-by-step) describes each step.
 
+- **Typed:** `/codetenet:check [--base REF]` in Claude Code, `$codetenet:check [--base REF]` in Codex.
 - **Arguments:** `--base REF` compares with this branch or commit instead of the default base.
 - **Writes:** only the findings files of the batches, in the run folder under `.codetenet/.runs/`, which is never committed.
 - **Runs:** `codetenet --version`, `codetenet prepare` and `codetenet verify`.
@@ -46,7 +59,7 @@ Drafts rules for the conventions that code already follows, each with Do and Don
 | `/codetenet:propose-rules [--draft-only]` | repository mode | a code repository | rules of that repository, from its own code, into `.codetenet/proposed/` |
 | `/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH [--repo PATH]... [--draft-only]` | rule-set mode | a rules repository | a shared rule set, from what 2 to 5 local clones of one team's repositories agree on, into `DIR/proposed/` |
 
-Any other combination, such as `--repo` without `--rule-set`, `--rule-set` without `--repo`, or one `--repo` or more than five, is neither mode: the skill writes nothing and runs no other command, says what is wrong, shows the two forms, and stops.
+In Codex, type the same forms with `$codetenet:propose-rules`. Any other combination, such as `--repo` without `--rule-set`, `--rule-set` without `--repo`, or one `--repo` or more than five, is neither mode: the skill writes nothing and runs no other command, says what is wrong, shows the two forms, and stops.
 
 In both modes, the skill first checks the engine with `codetenet --version`, then reads the steps of the chosen mode and follows them. [Read-only agents](#the-read-only-search-agent) read a sample of the code and search it, and the skill writes up to 10 drafts. Conventions that a standard ruff, ESLint or Checkstyle rule checks are listed as linter rules to switch on, instead of being drafted. The engine lints every draft. With `--draft-only`, the skill stops after the drafts are written, linted and counted, and you decide later. In either mode it never changes your code or lint settings, runs git, runs `codetenet rules sync`, writes into `.codetenet/shared/`, or clones or fetches anything.
 
@@ -58,6 +71,7 @@ In both modes, the skill first checks the engine with `codetenet --version`, the
 
 Reads the repository's code and drafts up to 10 rules for the conventions it already follows. Then it shows each draft and asks you to accept, edit or reject it. [writing-rules.md](writing-rules.md#letting-claude-propose-rules) explains the proposals.
 
+- **Typed:** `/codetenet:propose-rules [--draft-only]` in Claude Code, `$codetenet:propose-rules [--draft-only]` in Codex.
 - **Arguments:** `--draft-only` stops after the drafts are written and linted; you decide later.
 - **Writes:** drafts in `.codetenet/proposed/` only.
 - **Runs:** `codetenet --version`, `survey`, `rules lint`, `rules list`, `check --paths` on the drafts (to count what a regex draft would flag), `rules accept` and `rules reject`.
@@ -93,11 +107,12 @@ What it does after the engine check:
 | `--repo PATH` | 2 to 5 times: the root folder of a local clone of one of the team's repositories. Nothing is cloned or fetched. |
 | `--draft-only` | Stop after the drafts are written, linted and tried. The conflicts are listed under "Conflicts" instead of asked about, and none is drafted. |
 
+- **Typed:** `/codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH ...` in Claude Code, `$codetenet:propose-rules --rule-set DIR --repo PATH --repo PATH ...` in Codex.
 - **Writes:** drafts in `<DIR>/proposed/`, and `<DIR>/codetenet-ruleset.toml` when it is missing. Nothing in the team's repositories, and not an existing manifest or the rule set's accepted rules.
 - **Runs:** `codetenet --version`, `survey --repo`, `rules list --rule-set`, `rules lint`, `rules try`, `rules accept --rule-set` and `rules reject --rule-set`.
 - **Never:** settles a conflict, clones or fetches a repository, runs git, or runs `codetenet rules sync`.
 
-It reads every repository's sample with several agents at once, so it takes longer than the repository mode: a few minutes for the three small repositories of the walkthrough below. A conflict can also go unlisted when no agent proposes that practice; then nothing is drafted on either side. [how-it-works.md](how-it-works.md#a-rule-set-from-three-repositories) has the measured numbers.
+It reads every repository's sample with several agents at once, so it takes longer than the repository mode: a few minutes for the three small repositories of the walkthrough below. A conflict can also go unlisted when no agent proposes that practice; then nothing is drafted on either side. In Codex, one conflict can come up as several questions, one for each kind of output, such as events, exports and HTTP bodies. [how-it-works.md](how-it-works.md#a-rule-set-from-three-repositories) has the measured numbers.
 
 ## `/codetenet:add-rule`
 
@@ -126,6 +141,7 @@ What it does:
 | `--repo PATH` | Can be repeated. A local clone of a code repository to take examples from and to try the draft on. In a code repository it is not needed. In a rule set without `--repo`, the draft is written from your description alone and not tried on any code, and the skill says so. |
 | `--draft-only` | Stop after the draft is written, linted and tried, or with the question or the covering rule of step 3. |
 
+- **Typed:** `/codetenet:add-rule "<description>" [options]` in Claude Code, `$codetenet:add-rule "<description>" [options]` in Codex.
 - **Writes:** one draft, `.codetenet/proposed/<id>.md` in a code repository or `<DIR>/proposed/<id>.md` in a rule set, and nothing else: not the config, not a manifest, not `.codetenet/shared/`, not your code.
 - **Runs:** `codetenet --version`, `survey`, `rules list`, `rules lint`, `rules try`, `rules accept` and `rules reject`.
 - **Never:** writes a draft that repeats an existing rule, runs git, or runs `codetenet rules sync`.
@@ -156,9 +172,10 @@ Each of these jobs happens only when you ask for it:
 
 After each edit it runs the lint. When the edit caused a new problem, it puts the file back as it was and shows the engine's message; a config file it created is emptied instead, because it deletes no file. When the shared rules are out of sync, it shows the message and asks whether to run the sync before it changes anything.
 
+- **Typed:** `/codetenet:rule-sets [what to do, in words]` in Claude Code, `$codetenet:rule-sets [what to do, in words]` in Codex.
 - **Arguments:** what to do, in words.
 - **Writes:** `[[sources]]` and `[[exceptions]]` entries in `.codetenet/config.toml`, in the form [rule-format.md](rule-format.md#the-config-file) shows, at the end of the file, with nothing else in the file changed; and `locked` and `requires_codetenet` in a rule set's manifest.
-- **Runs:** `codetenet --version`, `rules list`, `rules lint`, and `rules sync` when you ask for it. The sync is its only network use: it fetches the rule sets with your git credentials.
+- **Runs:** `codetenet --version`, `rules list`, `rules lint`, and `rules sync` when you ask for it. The sync is its only network use: it fetches the rule sets with your git credentials. In Codex, whose sandbox keeps the network off, Codex asks you before the sync reaches a rules repository on a git server; when the sync is refused, the skill shows the message and stops.
 - **Never:** changes other settings, rule files or your code, edits `.codetenet/shared/` or `.codetenet/rules.lock` (only `codetenet rules sync` writes them), runs git, or runs the sync on its own or to make an error go away.
 
 ## The read-only search agent
@@ -167,6 +184,8 @@ The plugin also ships an agent, `codetenet:reader`. It reads and searches the lo
 
 It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude Code leaves its Glob and Grep tools out of the default tool set and searches with `find` and `grep` in the shell instead, and a skill can't bring those tools back. The CodeTenet skills don't search code in the shell, so on their own they couldn't search code. An agent whose tools are Read, Glob and Grep, without a shell, has them on every system. So every search of code in `/codetenet:propose-rules`, in both modes, and in `/codetenet:add-rule` goes through this agent. The skill itself reads only files whose path it knows, and reads each place an agent reports before it uses it as evidence.
 
+A Codex plugin can't ship an agent, so in Codex the skills start plain sub-agents for the searches and tell each one to read `reader.md`, the same rules in Codex's words, first ([What is different in Codex](#what-is-different-in-codex)).
+
 ## Other repositories in a session
 
 `/codetenet:add-rule --repo` and the rule-set mode of `/codetenet:propose-rules` read local clones of other repositories, outside the folder you started Claude Code in.
@@ -174,12 +193,26 @@ It exists because of how Claude Code searches. On macOS, Linux and WSL, Claude C
 - **The skills don't need you to add them.** Each skill allows Claude Code's read-only tools, Read, Glob and Grep, without a prompt, and that covers any local folder: with Claude Code 2.1.346 on macOS, a test skill and agent with the same tools read and searched repositories that were not added to the session. This also means a skill can read any local folder you name, so name only the repositories you mean.
 - **Add them when you want to work with them yourself** in the same session, for example to ask Claude about a draft's evidence. Start Claude Code with `--add-dir <path>` for each repository, or type `/add-dir <path>` in a running session. Claude Code runs its own shell searches, `grep` and `find`, without a prompt only in the session's working folders, which then include the added ones; outside them it asks first or refuses. Edits there follow your permission mode.
 - **When a skill can't read a repository,** for example because of your permission settings, it says which one, asks you to check that the path is the root of a local clone and to add it with `/add-dir` or `--add-dir`, and stops.
+- **In Codex,** the sandbox lets a session read local folders outside the one you started it in, so the skills read the clones you name with no setup. Don't start Codex with `--add-dir` for them: it makes a folder writable. When Codex refuses to read one, the skill says which, asks you to check the path and to allow Codex to read that folder when it asks, and stops.
+
+## What is different in Codex
+
+The four skills work the same way in OpenAI's Codex CLI, from the same plugin. Codex reads texts of its own, with the same steps and the same `codetenet` commands as Claude Code's, written for Codex's tools. What you notice:
+
+- **How you start a skill.** Type `$codetenet:` and the skill's name, then its arguments, in one message, for example `$codetenet:check --base main` or `$codetenet:add-rule "Every outgoing HTTP call sets a timeout." --draft-only`. After you install or update the plugin, the skills are there from the next session on.
+- **Keep Codex's default permissions.** In a git repository, Codex's sandbox lets a session write only in its folder and keeps the network off, and Codex asks you before a command goes beyond that. The skills need nothing more: don't give Codex full access, switch its approvals off or switch the network on for them.
+- **Set the reasoning effort to `high`.** Every number for Codex in [how-it-works.md](how-it-works.md#in-codex) was measured at `high`, with the model `gpt-6.2-sol`, and rules written by `/codetenet:add-rule` met their target only with `gpt-6.3-astra`. Start Codex with `codex -c model_reasoning_effort="high"`, or add `model_reasoning_effort = "high"` to `~/.codex/config.toml`.
+- **Codex asks before the sync uses the network.** `/codetenet:rule-sets` runs `codetenet rules sync` in Codex's sandbox, which keeps the network off, so for a rules repository on a git server Codex asks you before it lets the sync reach it. A rules repository in a local folder, as in the walkthrough, syncs without a question. When the sync is refused, the skill shows the message and stops; it never works around it.
+- **The searches are done by sub-agents that are told to only read.** Codex can't make a sub-agent read-only, so this rests on the skills' texts: each search sub-agent first reads `reader.md` in the skill's folder, which holds the [read-only search agent](#the-read-only-search-agent)'s rules, and runs only commands that list, show and search files. The skills and their sub-agents write their files with Codex's own file edits, never with a shell command. In every run we measured, only the files a skill's job names had changed afterwards.
+- **At most 3 sub-agents at once,** Codex's default. A check with several batches and the rule-set mode take longer than in Claude Code: the demo's check takes about three and a half minutes, against about one in Claude Code.
+- **The check goes by a rule's list of what breaks it.** Codex's check text has one sentence that Claude Code's doesn't: when a rule lists what breaks it, report a line only when that list or the rule's Don't examples show it; the rule's opening statement or its reason alone is not enough. Without it, Codex reported correct code that only a rule's opening statement seemed to cover. So name every breaking form in a rule's list ([writing-rules.md](writing-rules.md#how-the-examples-steer-the-check)).
+- **A conflict can come up as several questions.** In the rule-set mode, Codex sometimes splits one conflict between the repositories by the kind of output, such as events, exports and HTTP bodies, and asks about each part. Give each part the same answer when you mean one choice.
 
 ## Walkthrough
 
-This walkthrough writes one rule in the demo, drafts a rule set from the team demo and uses it in one of its repositories, and records an exception in the layered demo. You need CodeTenet with the plugin, git, [uv](https://docs.astral.sh/uv/), and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, signed in.
+This walkthrough writes one rule in the demo, drafts a rule set from the team demo and uses it in one of its repositories, and records an exception in the layered demo. You need CodeTenet with the plugin, git, [uv](https://docs.astral.sh/uv/), and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, or OpenAI's [Codex CLI](https://developers.openai.com/codex), signed in.
 
-The shell steps show the engine's real output. Output paths that start with `<your clone>`, the run folder's `<run-id>`, and `<N>`, the number of rules you accepted, differ on your machine. The steps in Claude Code show what you type and what the skill does; Claude's wording, and the drafts it writes, differ from run to run.
+The shell steps show the engine's real output. Output paths that start with `<your clone>`, the run folder's `<run-id>`, and `<N>`, the number of rules you accepted, differ on your machine. The steps in Claude Code show what you type and what the skill does; Claude's wording, and the drafts it writes, differ from run to run. In Codex, install the plugin as the [README](../README.md#install) says, run `codex -c model_reasoning_effort="high"` where a step runs `claude`, without `--plugin-dir` and `--add-dir`, and type each skill with `$` in place of `/`. The shell steps and the engine's output are the same.
 
 ### 1. Build the demo
 
@@ -459,7 +492,7 @@ codetenet rules sync
 team: v1.0.0, unchanged
 ```
 
-`/codetenet:check --base HEAD~1` in Claude Code would now check the service's last commit against the team's rules. In a real repository, commit `.codetenet/` so that everyone checks against the same version.
+`/codetenet:check --base HEAD~1` in Claude Code, or `$codetenet:check --base HEAD~1` in Codex, would now check the service's last commit against the team's rules. In a real repository, commit `.codetenet/` so that everyone checks against the same version.
 
 ### 10. Record an exception
 

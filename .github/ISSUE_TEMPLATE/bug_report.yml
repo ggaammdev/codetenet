@@ -25,7 +25,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: The commands you ran, or the `/codetenet:` skill and its arguments, as short as you can make them.
+      description: The commands you ran, or the skill (`/codetenet:` in Claude Code, `$codetenet:` in Codex) and its arguments, as short as you can make them.
       placeholder: |
         1. codetenet check --base main
         2. ...
@@ -49,7 +49,12 @@ body:
     id: claude-code-version
     attributes:
       label: Claude Code version
-      description: The output of `claude --version`, if the problem is in a skill.
+      description: The output of `claude --version`, if the problem is in a skill in Claude Code.
+  - type: input
+    id: codex-version
+    attributes:
+      label: Codex version
+      description: The output of `codex --version`, if the problem is in a skill in Codex.
   - type: input
     id: os
     attributes:
