@@ -43,7 +43,7 @@ def test_engine_messages_name_both_tools():
         assert claude_only(path.read_text(encoding="utf-8")) == [], path.name
 
 
-def test_version_prints_0_4_0():
+def test_version_prints_0_5_0():
     result = subprocess.run(
         [sys.executable, "-m", "codetenet", "--version"],
         capture_output=True,
@@ -52,4 +52,4 @@ def test_version_prints_0_4_0():
         check=False,
     )
     assert result.returncode == 0
-    assert result.stdout.strip() == "0.4.0"
+    assert result.stdout.strip() == "0.5.0"
