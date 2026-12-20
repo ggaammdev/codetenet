@@ -54,7 +54,7 @@ Every finding names the rule, the file and the line, and quotes the code. The en
 
 ## Install
 
-You need Python 3.12 or later, git, and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.346 or later, or OpenAI's [Codex CLI](https://developers.openai.com/codex). CodeTenet runs in both, from the same plugin: each tool reads its own texts of the four skills, which run the same `codetenet` commands and get the same verified report.
+You need Python, git, and [Claude Code](https://code.claude.com/docs/en/setup) or OpenAI's [Codex CLI](https://developers.openai.com/codex). CodeTenet runs in both, from the same plugin: each tool reads its own texts of the four skills, which run the same `codetenet` commands and get the same verified report.
 
 Install the engine, the `codetenet` command:
 
