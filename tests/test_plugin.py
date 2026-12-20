@@ -47,7 +47,7 @@ PINNED_SKILLS = {
 # endings. Change a hash only together with a new measurement of that skill.
 PINNED_CODEX_SKILLS = {
     "check/SKILL.md": (
-        "de482544de2247dcb3009cc44b29cb53702dd6e482df64ead21b10efa35605c0"
+        "e99772c9d66250ce6d3fd646a3b3ee62246c8041d5f87698dd72c20d1580f05f"
     ),
     "add-rule/SKILL.md": (
         "f6539c12e71a9ef8062c9e60322dfa4d9349c85e20e19551995c77de38b1d2c8"
@@ -471,16 +471,36 @@ CODEX_READER_PROMPT = (
     "you only read and search with the shell, and change no file."
 )
 
+# The one sentence by which Codex's check judges differently from Claude's: a
+# rule's listed forms decide, not its opening statement alone. Among the main
+# agent's rules and in the sub-agents' prompt, and in no Claude text.
+CODEX_JUDGING = (
+    'When a rule lists what breaks it (under "This breaks the rule" or another '
+    "heading), report a line only when that list or the rule's Don't examples show "
+    "it; the rule's opening statement or its reason alone is not enough, and don't "
+    "report anything the rule lists as not breaking it."
+)
+
 # Codex's prompt for a batch's sub-agent: Claude's, how to read the whole batch
-# with the shell, which cuts long outputs, and how to write the file.
-CODEX_BATCH_PROMPT = BATCH_PROMPT.replace(
-    "`<run folder>/batch-NNN.md` and follow",
-    "`<run folder>/batch-NNN.md` whole, from its first line to its last (the shell "
-    "cuts a long output in the middle, so read it in parts, a few hundred lines at "
-    "a time; don't search it or show only some of its lines instead), and follow",
-).replace(
-    "(`[]`).",
-    "(`[]`), with Codex's own file edits (`apply_patch`), never with a shell command.",
+# with the shell, which cuts long outputs, the judging sentence, and how to
+# write the file.
+CODEX_BATCH_PROMPT = (
+    BATCH_PROMPT.replace(
+        "`<run folder>/batch-NNN.md` and follow",
+        "`<run folder>/batch-NNN.md` whole, from its first line to its last (the "
+        "shell cuts a long output in the middle, so read it in parts, a few hundred "
+        "lines at a time; don't search it or show only some of its lines instead), "
+        "and follow",
+    )
+    .replace(
+        "`<run folder>/findings-NNN.json`. Write",
+        f"`<run folder>/findings-NNN.json`. {CODEX_JUDGING} Write",
+    )
+    .replace(
+        "(`[]`).",
+        "(`[]`), with Codex's own file edits (`apply_patch`), never with a shell "
+        "command.",
+    )
 )
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -1020,6 +1040,20 @@ def test_the_codex_check_keeps_the_safeguards_in_codex_words():
     assert "Start them in groups of 3 in the order of their numbers" in text
     assert "`batch-001.md` to `batch-003.md` first, then, when every sub-agent" in text
     assert "When the session can't start a sub-agent, judge that batch yourself" in text
+
+
+def test_only_the_codex_check_has_the_judging_sentence():
+    claude = (CLAUDE_SKILLS / "check" / "SKILL.md").read_text(encoding="utf-8")
+    codex = (CODEX_SKILLS / "check" / "SKILL.md").read_text(encoding="utf-8")
+    # Among the main agent's rules, and in the sub-agents' prompt.
+    assert f"\n- {CODEX_JUDGING}\n" in codex
+    assert CODEX_JUDGING in CODEX_BATCH_PROMPT
+    assert CODEX_BATCH_PROMPT in codex
+    assert codex.count(CODEX_JUDGING) == 2
+    # Claude's check judges as it was measured.
+    claude = " ".join(claude.split())
+    assert CODEX_JUDGING not in claude
+    assert "opening statement or its reason alone" not in claude
 
 
 def test_the_codex_add_rule_keeps_the_safeguards_in_codex_words():
